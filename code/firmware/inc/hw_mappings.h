@@ -42,11 +42,14 @@ constexpr drivers::usb::DeviceConfig K_USB_CONFIG{
 // ... 28 so the controller gates the D+ pull-up itself (see drivers::usb::UsbDeviceBase::VbusSense).
 constexpr int K_USB_VBUS_DETECT_PIN = -1;
 
-// The USB device this board presents: two virtual serial ports, protocol first, debug second. Interface numbers,
-// endpoints and descriptors are derived from this type list at compile time.
-using UsbDevice = drivers::usb::UsbDevice<K_USB_CONFIG, drivers::usb::Cdc<256, 256>, drivers::usb::Cdc<256, 256>>;
-constexpr size_t K_USB_PROTOCOL_CHANNEL = 0;
-constexpr size_t K_USB_DEBUG_CHANNEL    = 1;
+// The USB device this board presents. Member order is interface order and the member names are the port names;
+// interface numbers, endpoints and descriptors are derived from this struct at compile time.
+struct UsbPorts {
+    drivers::usb::UsbCdcChannel<256, 256> protocol;
+    drivers::usb::UsbCdcChannel<256, 256> debug;
+};
+
+using UsbDevice = drivers::usb::UsbDevice<K_USB_CONFIG, UsbPorts>;
 
 }  // namespace hw_mappings
 

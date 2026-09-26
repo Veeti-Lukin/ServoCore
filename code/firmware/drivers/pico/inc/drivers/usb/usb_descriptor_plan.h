@@ -5,21 +5,28 @@
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <meta>
+#include <span>
+#include <vector>
 
 #include "drivers/usb/usb_protocol.h"
 
 /**
  * @file usb_descriptor_plan.h
- * @brief Compile-time composition of a USB device from a list of function types.
+ * @brief Compile-time composition of a USB device from a struct of function objects.
  *
- * Given a DeviceConfig and a parameter pack of function types (e.g. two Cdc functions), DevicePlan computes at
- * compile time:
+ * Given a DeviceConfig and a struct whose non-static data members are the device's functions (for example two
+ * UsbCdcChannels), DevicePlan computes at compile time:
  *   - interface numbers, string indices and endpoint addresses for every function,
  *   - the endpoint table with each endpoint's DPRAM buffer offset,
- *   - the complete device descriptor and configuration descriptor as constexpr byte arrays.
+ *   - the complete device descriptor and configuration descriptor as byte arrays in flash.
  *
- * Nothing in the descriptors is written by hand: adding a function to the type list is the only change needed.
- * Structural invariants (endpoint counts, DPRAM budget, descriptor length fields) are checked with static_assert.
+ * Member declaration order is interface order, and the member name is the port name at the call site. Nothing in
+ * the descriptors is written by hand: declaring another member is the only change needed to add a function.
+ * Structural invariants (endpoint counts, DPRAM budget, descriptor chain consistency, power limits) are checked
+ * with static_assert.
+ *
+ * The members are walked with C++26 static reflection, so every builder below is an ordinary loop.
  *
  * This header has no hardware dependency and is compiled unchanged in the host-side tests.
  */
@@ -69,7 +76,7 @@ struct EndpointPlan {
     uint8_t  transfer_type;
     uint16_t max_packet_size;
     uint16_t dpram_offset;       // offset of this endpoint's 64-byte buffer inside DPRAM
-    uint8_t  function_index;     // which function in the type list owns it
+    uint8_t  function_index;     // which function in the ports struct owns it
     uint8_t  index_in_function;  // position in that function's K_ENDPOINTS
 
     [[nodiscard]] constexpr bool    isIn() const { return (address & K_ENDPOINT_DIRECTION_IN) != 0; }
@@ -87,113 +94,128 @@ struct FunctionLayout {
 };
 
 /**
- * @brief Requirements on a function type so it can be composed into a DevicePlan.
+ * @brief Requirements on a function type so it can be a member of a device's ports struct.
  *
- * A function declares its footprint as constants and provides a constexpr descriptor builder. Its Channel type is
- * the runtime object the device instantiates for it.
+ * A function declares its footprint as constants and emits its own descriptor bytes. The same type is the runtime
+ * object the device owns, so the ports struct is both the composition and the storage.
  */
 template <typename F>
 concept UsbFunction = requires(FunctionLayout layout) {
     { F::K_NUM_INTERFACES } -> std::convertible_to<uint8_t>;
     { F::K_NUM_STRINGS } -> std::convertible_to<uint8_t>;
-    { F::K_DESCRIPTOR_SIZE } -> std::convertible_to<uint16_t>;
     { F::K_ENDPOINTS.size() } -> std::convertible_to<size_t>;
-    { F::buildDescriptor(layout) } -> std::same_as<std::array<uint8_t, F::K_DESCRIPTOR_SIZE>>;
-    typename F::Channel;
+    { F::buildDescriptor(layout) } -> std::same_as<std::vector<uint8_t>>;
 };
 
 /// ------------------------------ Builders ------------------------------
 namespace detail {
 
-template <UsbFunction... Functions>
-constexpr size_t totalEndpoints() {
-    return (size_t{0} + ... + Functions::K_ENDPOINTS.size());
-}
+/// The device's functions: the non-static data members of the ports struct, in declaration order.
+template <typename Ports>
+constexpr auto K_PORT_MEMBERS =
+    std::define_static_array(std::meta::nonstatic_data_members_of(^^Ports, std::meta::access_context::current()));
 
-template <UsbFunction... Functions>
-constexpr auto computeEndpoints() {
-    std::array<EndpointPlan, totalEndpoints<Functions...>()> out{};
-    size_t                                                   next           = 0;
-    uint8_t                                                  next_in        = 1;
-    uint8_t                                                  next_out       = 1;
-    uint16_t                                                 next_offset    = K_DPRAM_FIRST_BUFFER_OFFSET;
-    uint8_t                                                  function_index = 0;
+/**
+ * @brief Assigns endpoint numbers and DPRAM buffers.
+ *
+ * IN and OUT numbers are independent counters starting at 1, assigned in member order and, within a function, in
+ * the order of its K_ENDPOINTS. Buffers are consecutive 64-byte slots from K_DPRAM_FIRST_BUFFER_OFFSET.
+ */
+template <typename Ports>
+consteval std::vector<EndpointPlan> computeEndpoints() {
+    std::vector<EndpointPlan> out;
+    uint8_t                   next_in        = 1;
+    uint8_t                   next_out       = 1;
+    uint16_t                  next_offset    = K_DPRAM_FIRST_BUFFER_OFFSET;
+    uint8_t                   function_index = 0;
 
-    auto place                                                              = [&](const auto& specs) {
-        for (size_t k = 0; k < specs.size(); k++) {
-            const EndpointSpec& spec   = specs[k];
+    template for (constexpr auto member : K_PORT_MEMBERS<Ports>) {
+        using Function = [:std::meta::type_of(member):];
+
+        for (size_t k = 0; k < Function::K_ENDPOINTS.size(); k++) {
+            const EndpointSpec& spec   = Function::K_ENDPOINTS[k];
             const bool          is_in  = spec.direction == K_ENDPOINT_DIRECTION_IN;
             const uint8_t       number = is_in ? next_in++ : next_out++;
-            out[next++]                = EndpointPlan{
+
+            out.push_back(EndpointPlan{
                 .address           = static_cast<uint8_t>(number | spec.direction),
                 .transfer_type     = spec.transfer_type,
                 .max_packet_size   = spec.max_packet_size,
                 .dpram_offset      = next_offset,
                 .function_index    = function_index,
                 .index_in_function = static_cast<uint8_t>(k),
-            };
+            });
             next_offset = static_cast<uint16_t>(next_offset + K_ENDPOINT_BUFFER_SIZE);
         }
         function_index++;
-    };
-    (place(Functions::K_ENDPOINTS), ...);
-    return out;
-}
-
-template <UsbFunction... Functions>
-constexpr auto computeLayouts(const std::array<EndpointPlan, totalEndpoints<Functions...>()>& endpoints,
-                              uint8_t first_function_string_index) {
-    constexpr std::array<uint8_t, sizeof...(Functions)> num_interfaces = {Functions::K_NUM_INTERFACES...};
-    constexpr std::array<uint8_t, sizeof...(Functions)> num_strings    = {Functions::K_NUM_STRINGS...};
-
-    std::array<FunctionLayout, sizeof...(Functions)> out{};
-    uint8_t                                          interface = 0;
-    uint8_t                                          string    = first_function_string_index;
-    for (size_t f = 0; f < sizeof...(Functions); f++) {
-        out[f].first_interface    = interface;
-        out[f].first_string_index = string;
-        interface                 = static_cast<uint8_t>(interface + num_interfaces[f]);
-        string                    = static_cast<uint8_t>(string + num_strings[f]);
-        for (const EndpointPlan& ep : endpoints) {
-            if (ep.function_index == f) {
-                out[f].endpoint_addresses[ep.index_in_function] = ep.address;
-            }
-        }
     }
     return out;
 }
 
-template <DeviceConfig config, UsbFunction... Functions>
-constexpr auto buildConfigurationDescriptor(const std::array<FunctionLayout, sizeof...(Functions)>& layouts) {
-    constexpr uint16_t K_TOTAL_LENGTH   = static_cast<uint16_t>(9 + (uint16_t{0} + ... + Functions::K_DESCRIPTOR_SIZE));
-    constexpr uint8_t  K_NUM_INTERFACES = static_cast<uint8_t>((uint8_t{0} + ... + Functions::K_NUM_INTERFACES));
+/** @brief Interface numbers and string indices run consecutively in member order. */
+template <typename Ports>
+consteval std::vector<FunctionLayout> computeLayouts(std::span<const EndpointPlan> endpoints,
+                                                     uint8_t                       first_function_string_index) {
+    std::vector<FunctionLayout> out;
+    uint8_t                     interface      = 0;
+    uint8_t                     string         = first_function_string_index;
+    uint8_t                     function_index = 0;
 
-    std::array<uint8_t, K_TOTAL_LENGTH> out{};
-    size_t                              pos = 0;
+    template for (constexpr auto member : K_PORT_MEMBERS<Ports>) {
+        using Function = [:std::meta::type_of(member):];
 
-    // Configuration descriptor header (9 bytes).
-    out[pos++]                              = 9;
-    out[pos++]                              = K_DESCRIPTOR_TYPE_CONFIGURATION;
-    out[pos++]                              = static_cast<uint8_t>(K_TOTAL_LENGTH & 0xFF);
-    out[pos++]                              = static_cast<uint8_t>(K_TOTAL_LENGTH >> 8);
-    out[pos++]                              = K_NUM_INTERFACES;
-    out[pos++]                              = 1;                                               // bConfigurationValue
-    out[pos++]                              = 0;                                               // iConfiguration
-    out[pos++]            = static_cast<uint8_t>(0x80 | (config.self_powered ? 0x40 : 0x00));  // bmAttributes
-    out[pos++]            = static_cast<uint8_t>(config.max_power_ma / 2);                     // bMaxPower
-
-    size_t function_index = 0;
-    auto   append         = [&](const auto& descriptor) {
-        for (uint8_t byte : descriptor) {
-            out[pos++] = byte;
+        FunctionLayout layout{};
+        layout.first_interface    = interface;
+        layout.first_string_index = string;
+        for (const EndpointPlan& endpoint : endpoints) {
+            if (endpoint.function_index == function_index) {
+                layout.endpoint_addresses[endpoint.index_in_function] = endpoint.address;
+            }
         }
+        out.push_back(layout);
+
+        interface = static_cast<uint8_t>(interface + Function::K_NUM_INTERFACES);
+        string    = static_cast<uint8_t>(string + Function::K_NUM_STRINGS);
+        function_index++;
+    }
+    return out;
+}
+
+template <DeviceConfig config, typename Ports>
+consteval std::vector<uint8_t> buildConfigurationDescriptor(std::span<const FunctionLayout> layouts) {
+    std::vector<uint8_t> functions;
+    uint8_t              num_interfaces = 0;
+    size_t               function_index = 0;
+
+    template for (constexpr auto member : K_PORT_MEMBERS<Ports>) {
+        using Function = [:std::meta::type_of(member):];
+
+        const std::vector<uint8_t> slice = Function::buildDescriptor(layouts[function_index]);
+        functions.insert(functions.end(), slice.begin(), slice.end());
+        num_interfaces = static_cast<uint8_t>(num_interfaces + Function::K_NUM_INTERFACES);
+        function_index++;
+    }
+
+    constexpr uint8_t K_HEADER_SIZE = 9;
+    const uint16_t    total_length  = static_cast<uint16_t>(K_HEADER_SIZE + functions.size());
+
+    std::vector<uint8_t> out{
+        K_HEADER_SIZE,
+        K_DESCRIPTOR_TYPE_CONFIGURATION,
+        static_cast<uint8_t>(total_length & 0xFF),
+        static_cast<uint8_t>(total_length >> 8),
+        num_interfaces,
+        1,                                                                 // bConfigurationValue
+        0,                                                                 // iConfiguration
+        static_cast<uint8_t>(0x80 | (config.self_powered ? 0x40 : 0x00)),  // bmAttributes
+        static_cast<uint8_t>(config.max_power_ma / 2),                     // bMaxPower
     };
-    (append(Functions::buildDescriptor(layouts[function_index++])), ...);
+    out.insert(out.end(), functions.begin(), functions.end());
     return out;
 }
 
 template <DeviceConfig config>
-constexpr std::array<uint8_t, 18> buildDeviceDescriptor(uint8_t manufacturer_string, uint8_t product_string,
+consteval std::array<uint8_t, 18> buildDeviceDescriptor(uint8_t manufacturer_string, uint8_t product_string,
                                                         uint8_t serial_string) {
     return {
         18,                        // bLength
@@ -217,23 +239,85 @@ constexpr std::array<uint8_t, 18> buildDeviceDescriptor(uint8_t manufacturer_str
     };
 }
 
+/// ------------------------------ Consistency helpers ------------------------------
+
+/**
+ * @brief Walks a descriptor chain and returns the total length its bLength bytes describe.
+ *
+ * Returns 0 for a malformed chain: a bLength that is impossible, or one that runs past the end. Comparing the
+ * result against the real size proves every individual bLength is right, which the wTotalLength field alone
+ * cannot, because that field is derived from the very bytes it would be checked against.
+ */
+consteval size_t descriptorChainLength(std::span<const uint8_t> descriptor) {
+    size_t position = 0;
+    while (position < descriptor.size()) {
+        const uint8_t length = descriptor[position];
+        if (length < 2) return 0;                             // every descriptor has at least bLength + bType
+        if (position + length > descriptor.size()) return 0;  // runs past the end of the chain
+        position += length;
+    }
+    return position;
+}
+
+template <typename Ports>
+consteval uint8_t totalInterfaces() {
+    uint8_t out = 0;
+    template for (constexpr auto member : K_PORT_MEMBERS<Ports>) {
+        using Function = [:std::meta::type_of(member):];
+        out            = static_cast<uint8_t>(out + Function::K_NUM_INTERFACES);
+    }
+    return out;
+}
+
+template <typename Ports>
+consteval size_t totalFunctionStrings() {
+    size_t out = 0;
+    template for (constexpr auto member : K_PORT_MEMBERS<Ports>) {
+        using Function = [:std::meta::type_of(member):];
+        out += Function::K_NUM_STRINGS;
+    }
+    return out;
+}
+
+template <typename Ports>
+consteval bool everyMemberIsAUsbFunction() {
+    bool out = true;
+    template for (constexpr auto member : K_PORT_MEMBERS<Ports>) {
+        using Function = [:std::meta::type_of(member):];
+        if (!UsbFunction<Function>) out = false;
+    }
+    return out;
+}
+
+template <typename Ports>
+consteval bool everyFunctionFitsTheLayout() {
+    bool out = true;
+    template for (constexpr auto member : K_PORT_MEMBERS<Ports>) {
+        using Function = [:std::meta::type_of(member):];
+        if (Function::K_ENDPOINTS.size() > K_MAX_ENDPOINTS_PER_FUNCTION) out = false;
+    }
+    return out;
+}
+
 }  // namespace detail
 
 /// ------------------------------ The plan ------------------------------
 
 /**
  * @brief Everything about the device's structure that is known at compile time.
- * @tparam config    Board facts (VID/PID, power).
- * @tparam Functions The functions the device is composed of, in interface order.
+ * @tparam config Board facts (VID/PID, power).
+ * @tparam Ports  Struct whose non-static data members are the device's functions, in interface order.
  */
-template <DeviceConfig config, UsbFunction... Functions>
+template <DeviceConfig config, typename Ports>
 struct DevicePlan {
-    static constexpr DeviceConfig K_CONFIG    = config;
+    static_assert(detail::everyMemberIsAUsbFunction<Ports>(),
+                  "Every member of the ports struct must satisfy the UsbFunction concept");
 
-    static constexpr size_t  K_NUM_FUNCTIONS  = sizeof...(Functions);
-    static constexpr uint8_t K_NUM_INTERFACES = static_cast<uint8_t>((uint8_t{0} + ... + Functions::K_NUM_INTERFACES));
-    static constexpr size_t  K_NUM_ENDPOINTS  = detail::totalEndpoints<Functions...>();
-    static constexpr size_t  K_NUM_FUNCTION_STRINGS        = (size_t{0} + ... + Functions::K_NUM_STRINGS);
+    static constexpr DeviceConfig K_CONFIG = config;
+
+    static constexpr size_t  K_NUM_FUNCTIONS        = detail::K_PORT_MEMBERS<Ports>.size();
+    static constexpr uint8_t K_NUM_INTERFACES       = detail::totalInterfaces<Ports>();
+    static constexpr size_t  K_NUM_FUNCTION_STRINGS = detail::totalFunctionStrings<Ports>();
 
     /// String descriptor indices. 0 is the language table; 1..3 are the device strings; functions follow.
     static constexpr uint8_t K_STRING_INDEX_MANUFACTURER   = 1;
@@ -242,13 +326,16 @@ struct DevicePlan {
     static constexpr uint8_t K_FIRST_FUNCTION_STRING_INDEX = 4;
     static constexpr size_t  K_NUM_STRINGS                 = K_FIRST_FUNCTION_STRING_INDEX + K_NUM_FUNCTION_STRINGS;
 
-    static constexpr std::array<EndpointPlan, K_NUM_ENDPOINTS>   K_ENDPOINTS = detail::computeEndpoints<Functions...>();
-    static constexpr std::array<FunctionLayout, K_NUM_FUNCTIONS> K_LAYOUTS =
-        detail::computeLayouts<Functions...>(K_ENDPOINTS, K_FIRST_FUNCTION_STRING_INDEX);
+    static constexpr std::span<const EndpointPlan> K_ENDPOINTS =
+        std::define_static_array(detail::computeEndpoints<Ports>());
+    static constexpr size_t K_NUM_ENDPOINTS = K_ENDPOINTS.size();
 
-    static constexpr auto K_CONFIGURATION_DESCRIPTOR =
-        detail::buildConfigurationDescriptor<config, Functions...>(K_LAYOUTS);
-    static constexpr auto K_DEVICE_DESCRIPTOR = detail::buildDeviceDescriptor<config>(
+    static constexpr std::span<const FunctionLayout> K_LAYOUTS =
+        std::define_static_array(detail::computeLayouts<Ports>(K_ENDPOINTS, K_FIRST_FUNCTION_STRING_INDEX));
+
+    static constexpr std::span<const uint8_t> K_CONFIGURATION_DESCRIPTOR =
+        std::define_static_array(detail::buildConfigurationDescriptor<config, Ports>(K_LAYOUTS));
+    static constexpr std::array<uint8_t, 18> K_DEVICE_DESCRIPTOR = detail::buildDeviceDescriptor<config>(
         K_STRING_INDEX_MANUFACTURER, K_STRING_INDEX_PRODUCT, K_STRING_INDEX_SERIAL);
 
     /// Number of endpoints in each direction, for the static checks below and for runtime bookkeeping.
@@ -266,12 +353,14 @@ struct DevicePlan {
     static_assert(K_DPRAM_FIRST_BUFFER_OFFSET + K_NUM_ENDPOINTS * K_ENDPOINT_BUFFER_SIZE <= K_DPRAM_SIZE,
                   "Endpoint buffers do not fit in USB DPRAM");
     static_assert(K_NUM_STRINGS <= 255, "Too many string descriptors");
-    static_assert(((Functions::K_ENDPOINTS.size() <= K_MAX_ENDPOINTS_PER_FUNCTION) && ...),
+    static_assert(detail::everyFunctionFitsTheLayout<Ports>(),
                   "A function declares more endpoints than FunctionLayout can carry");
+    static_assert(detail::descriptorChainLength(K_CONFIGURATION_DESCRIPTOR) == K_CONFIGURATION_DESCRIPTOR.size(),
+                  "Configuration descriptor chain is malformed: its bLength bytes do not tile it exactly");
     static_assert(K_CONFIGURATION_DESCRIPTOR[2] == (K_CONFIGURATION_DESCRIPTOR.size() & 0xFF) &&
                       K_CONFIGURATION_DESCRIPTOR[3] == (K_CONFIGURATION_DESCRIPTOR.size() >> 8),
                   "wTotalLength does not match the built configuration descriptor");
-    static_assert(K_CONFIGURATION_DESCRIPTOR[4] == K_NUM_INTERFACES, "bNumInterfaces does not match the function list");
+    static_assert(K_CONFIGURATION_DESCRIPTOR[4] == K_NUM_INTERFACES, "bNumInterfaces does not match the ports struct");
     static_assert(config.max_power_ma <= 500, "bMaxPower cannot represent more than 500 mA");
     static_assert(!config.self_powered || config.max_power_ma <= 100,
                   "A self-powered device should declare at most 100 mA from VBUS");

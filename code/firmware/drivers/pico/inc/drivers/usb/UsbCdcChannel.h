@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "drivers/usb/UsbCdcChannelBase.h"
 #include "drivers/usb/UsbDeviceBase.h"
@@ -16,25 +17,43 @@
 
 namespace drivers::usb {
 
-template <size_t tx_buffer_size, size_t rx_buffer_size>
-class UsbCdcChannel;
+//
+//
+//
+//
+//
+//
 
 /**
- * @brief Compile-time description of one CDC ACM virtual serial port, for use in a UsbDevice type list.
+ * @brief CDC ACM virtual serial port with buffered asynchronous communication support.
  *
- * Two interfaces (communication + data), three endpoints (interrupt IN notification, bulk OUT, bulk IN), one
- * string (the port name). The runtime object is UsbCdcChannel with the given buffer sizes.
+ * Implements BufferedSerialCommunicationInterface so it can replace a UART underneath the serial communication
+ * framework or debug_print without either noticing. Reception and transmission are interrupt driven through
+ * the device core; the ring buffers decouple them from the main loop.
  *
- * @tparam tx_buffer_size Size of the transmit ring buffer.
- * @tparam rx_buffer_size Size of the receive ring buffer.
+ * Differences from the UART driver that follow from USB being host-driven:
+ *  - Transmit never blocks indefinitely. While the host is not connected (see isConnected()) bytes are dropped
+ *    and counted; while it is connected but the TX ring is full, transmit waits at most
+ *    DeviceConfig::tx_block_timeout_us before dropping.
+ *  - Reception is flow controlled: the data OUT endpoint is only armed while the RX ring has room for a whole
+ *    packet, so the host is NAKed rather than data being lost.
+ *
+ * @tparam tx_buffer_size Size of the TX ring buffer (holds tx_buffer_size - 1 bytes).
+ * @tparam rx_buffer_size Size of the RX ring buffer (holds rx_buffer_size - 1 bytes). Must exceed one packet.
  */
 template <size_t tx_buffer_size, size_t rx_buffer_size>
-struct Cdc {
-    using Channel                                            = UsbCdcChannel<tx_buffer_size, rx_buffer_size>;
+class UsbCdcChannel final : public UsbCdcChannelBase {
+    static_assert(rx_buffer_size > K_FULL_SPEED_MAX_PACKET_SIZE + 1, "RX ring must hold at least one full packet");
+    static_assert(tx_buffer_size > 1, "TX ring must hold at least one byte");
 
+public:
+    UsbCdcChannel() = default;
+
+    /// ------------------------------ Compile-time description ------------------------------
+    /// Two interfaces (communication + data), three endpoints (interrupt IN notification, bulk OUT,
+    /// bulk IN) and one string, the port name. Read by DevicePlan; no runtime cost.
     static constexpr uint8_t  K_NUM_INTERFACES               = 2;
     static constexpr uint8_t  K_NUM_STRINGS                  = 1;
-    static constexpr uint16_t K_DESCRIPTOR_SIZE              = 66;
 
     static constexpr uint16_t K_NOTIFICATION_PACKET_SIZE     = 8;
     static constexpr uint8_t  K_NOTIFICATION_INTERVAL_MS     = 16;
@@ -46,7 +65,7 @@ struct Cdc {
     }};
 
     /** @brief This function's slice of the configuration descriptor, with the numbers the plan assigned. */
-    static constexpr std::array<uint8_t, K_DESCRIPTOR_SIZE> buildDescriptor(FunctionLayout layout) {
+    static consteval std::vector<uint8_t> buildDescriptor(FunctionLayout layout) {
         const uint8_t control_interface = layout.first_interface;
         const uint8_t data_interface    = static_cast<uint8_t>(layout.first_interface + 1);
         const uint8_t name_string       = layout.first_string_index;
@@ -139,39 +158,6 @@ struct Cdc {
             0,
         };
     }
-};
-
-//
-//
-//
-//
-//
-//
-
-/**
- * @brief CDC ACM virtual serial port with buffered asynchronous communication support.
- *
- * Implements BufferedSerialCommunicationInterface so it can replace a UART underneath the serial communication
- * framework or debug_print without either noticing. Reception and transmission are interrupt driven through
- * the device core; the ring buffers decouple them from the main loop.
- *
- * Differences from the UART driver that follow from USB being host-driven:
- *  - Transmit never blocks indefinitely. While the host is not connected (see isConnected()) bytes are dropped
- *    and counted; while it is connected but the TX ring is full, transmit waits at most
- *    DeviceConfig::tx_block_timeout_us before dropping.
- *  - Reception is flow controlled: the data OUT endpoint is only armed while the RX ring has room for a whole
- *    packet, so the host is NAKed rather than data being lost.
- *
- * @tparam tx_buffer_size Size of the TX ring buffer (holds tx_buffer_size - 1 bytes).
- * @tparam rx_buffer_size Size of the RX ring buffer (holds rx_buffer_size - 1 bytes). Must exceed one packet.
- */
-template <size_t tx_buffer_size, size_t rx_buffer_size>
-class UsbCdcChannel final : public UsbCdcChannelBase {
-    static_assert(rx_buffer_size > K_FULL_SPEED_MAX_PACKET_SIZE + 1, "RX ring must hold at least one full packet");
-    static_assert(tx_buffer_size > 1, "TX ring must hold at least one byte");
-
-public:
-    UsbCdcChannel() = default;
 
     /// ------------------------------ BufferedSerialCommunicationInterface ------------------------------
     void    transmitByte(uint8_t byte) override;

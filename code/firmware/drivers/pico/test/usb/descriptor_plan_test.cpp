@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "drivers/usb/UsbCdcChannel.h"
@@ -16,8 +17,15 @@ namespace {
 
 constexpr DeviceConfig K_CONFIG{.vendor_id = 0x1234, .product_id = 0x5678, .device_version_bcd = 0x0102};
 
-using OnePort  = DevicePlan<K_CONFIG, Cdc<128, 128>>;
-using TwoPorts = DevicePlan<K_CONFIG, Cdc<256, 256>, Cdc<128, 128>>;
+struct OnePortPorts {
+    UsbCdcChannel<128, 128> only;
+};
+using OnePort  = DevicePlan<K_CONFIG, OnePortPorts>;
+struct TwoPortsPorts {
+    UsbCdcChannel<256, 256> first;
+    UsbCdcChannel<128, 128> second;
+};
+using TwoPorts = DevicePlan<K_CONFIG, TwoPortsPorts>;
 
 /// ------------------------------ compile-time structure ------------------------------
 
@@ -62,8 +70,7 @@ static_assert(TwoPorts::K_DEVICE_DESCRIPTOR[4] == 0xEF && TwoPorts::K_DEVICE_DES
 /// ------------------------------ helpers ------------------------------
 
 // Walk a configuration descriptor and check that its sub-descriptors tile it exactly.
-template <size_t N>
-bool descriptorChainTiles(const std::array<uint8_t, N>& d, int* count = nullptr) {
+bool descriptorChainTiles(std::span<const uint8_t> d, int* count = nullptr) {
     size_t offset = 0;
     int    n      = 0;
     while (offset < d.size()) {
@@ -75,8 +82,7 @@ bool descriptorChainTiles(const std::array<uint8_t, N>& d, int* count = nullptr)
     return offset == d.size();
 }
 
-template <size_t N>
-std::vector<uint8_t> endpointAddresses(const std::array<uint8_t, N>& d) {
+std::vector<uint8_t> endpointAddresses(std::span<const uint8_t> d) {
     std::vector<uint8_t> out;
     for (size_t offset = 0; offset + 2 < d.size(); offset += d[offset]) {
         if (d[offset + 1] == K_DESCRIPTOR_TYPE_ENDPOINT) out.push_back(d[offset + 2]);
@@ -118,7 +124,7 @@ TEST(DescriptorPlan, interfaceNumbersInDescriptorAreConsecutive) {
 
 TEST(DescriptorPlan, powerAttributesFollowConfig) {
     constexpr DeviceConfig K_BUS_POWERED{.vendor_id = 1, .product_id = 1, .self_powered = false, .max_power_ma = 250};
-    using BusPowered = DevicePlan<K_BUS_POWERED, Cdc<128, 128>>;
+    using BusPowered = DevicePlan<K_BUS_POWERED, OnePortPorts>;
     EXPECT_EQ(BusPowered::K_CONFIGURATION_DESCRIPTOR[7], 0x80);  // bmAttributes: bus powered
     EXPECT_EQ(BusPowered::K_CONFIGURATION_DESCRIPTOR[8], 125);   // bMaxPower in 2 mA units
     EXPECT_EQ(OnePort::K_CONFIGURATION_DESCRIPTOR[7], 0xC0);     // self powered
@@ -128,9 +134,10 @@ TEST(DescriptorPlan, powerAttributesFollowConfig) {
 // Golden vector for one CDC function block at interface 0 with endpoints 0x81 / 0x01 / 0x82 and string 4.
 // If this changes, the device will look different to every host: change it on purpose.
 TEST(DescriptorPlan, cdcFunctionBlockGoldenBytes) {
-    const FunctionLayout layout{
+    constexpr FunctionLayout layout{
         .first_interface = 0, .first_string_index = 4, .endpoint_addresses = {0x81, 0x01, 0x82, 0}};
-    const auto                 block  = Cdc<128, 128>::buildDescriptor(layout);
+    constexpr std::span<const uint8_t> block =
+        std::define_static_array(UsbCdcChannel<128, 128>::buildDescriptor(layout));
     const std::vector<uint8_t> golden = {
         0x08, 0x0B, 0x00, 0x02, 0x02, 0x02, 0x01, 0x04,        // IAD
         0x09, 0x04, 0x00, 0x00, 0x01, 0x02, 0x02, 0x01, 0x04,  // communication interface

@@ -20,7 +20,11 @@ constexpr DeviceConfig K_CONFIG{.vendor_id = 0x2E8A, .product_id = 0x000A};
 // Exactly 31 characters: its string descriptor is 2 + 62 = 64 bytes, one full packet, which forces a ZLP.
 constexpr const char* K_LONG_PRODUCT = "0123456789012345678901234567890";
 
-using Device                         = UsbDevice<K_CONFIG, Cdc<256, 256>, Cdc<128, 128>>;
+struct Ports {
+    UsbCdcChannel<256, 256> protocol;
+    UsbCdcChannel<128, 128> debug;
+};
+using Device                         = UsbDevice<K_CONFIG, Ports>;
 
 std::string utf16leToAscii(const std::vector<uint8_t>& descriptor) {
     std::string out;
@@ -222,13 +226,13 @@ TEST(EnumerationWithVbusSense, controllerPinModeLeavesGatingToTheHardware) {
     EXPECT_TRUE(device.isVbusPresent());
     host.enumerate();
     host.openPort(0);
-    EXPECT_TRUE(device.channel<0>().isConnected());
+    EXPECT_TRUE(device.ports().protocol.isConnected());
 
     usb_hw->sie_status &= ~USB_SIE_STATUS_VBUS_DETECTED_BITS;  // cable pulled
     device.run();
     EXPECT_FALSE(device.isVbusPresent());
     EXPECT_FALSE(device.isConfigured());
-    EXPECT_FALSE(device.channel<0>().isConnected());
+    EXPECT_FALSE(device.ports().protocol.isConnected());
     EXPECT_EQ(usb_hw->dev_addr_ctrl, 0u);
     EXPECT_TRUE(usb_hw->sie_ctrl & USB_SIE_CTRL_PULLUP_EN_BITS) << "software must not touch the pull-up in this mode";
 
@@ -265,5 +269,5 @@ TEST(EnumerationWithVbusSense, polledGpioModeGatesPullupFromRun) {
     device.run();
     EXPECT_FALSE(usb_hw->sie_ctrl & USB_SIE_CTRL_PULLUP_EN_BITS);
     EXPECT_FALSE(device.isConfigured());
-    EXPECT_FALSE(device.channel<0>().isConnected());
+    EXPECT_FALSE(device.ports().protocol.isConnected());
 }

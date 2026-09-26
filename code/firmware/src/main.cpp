@@ -69,8 +69,8 @@ hw_mappings::UsbDevice usb_device({.manufacturer   = "Veeti Lukin",
                                    .product        = "ServoCore",
                                    .function_names = {"ServoCore Protocol", "ServoCore Debug"}},
                                   hw_mappings::K_USB_VBUS_DETECT_PIN);
-auto&                  usb_protocol_channel = usb_device.channel<hw_mappings::K_USB_PROTOCOL_CHANNEL>();
-auto&                  usb_debug_channel    = usb_device.channel<hw_mappings::K_USB_DEBUG_CHANNEL>();
+auto&                  usb_protocol_channel = usb_device.ports().protocol;
+auto&                  usb_debug_channel    = usb_device.ports().debug;
 
 // ----------------------------- COMM PROTOCOL --------------------------------
 // The same protocol is served on the field bus UART and on the USB protocol port; both handlers share the

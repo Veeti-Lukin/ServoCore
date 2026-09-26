@@ -17,7 +17,11 @@ using namespace drivers::usb;
 namespace {
 
 constexpr DeviceConfig K_CONFIG{.vendor_id = 0x2E8A, .product_id = 0x000A, .tx_block_timeout_us = 5000};
-using Device                  = UsbDevice<K_CONFIG, Cdc<256, 256>, Cdc<128, 128>>;
+struct Ports {
+    UsbCdcChannel<256, 256> protocol;
+    UsbCdcChannel<128, 128> debug;
+};
+using Device                  = UsbDevice<K_CONFIG, Ports>;
 
 // Endpoint numbers the plan assigns (see descriptor_plan_test.cpp).
 constexpr uint8_t K_PORT0_OUT = 1, K_PORT0_IN = 2, K_PORT1_OUT = 2, K_PORT1_IN = 4;
@@ -34,8 +38,8 @@ protected:
         device->init();
         host = new FakeHost(*device);
         host->enumerate();
-        port0 = &device->channel<0>();
-        port1 = &device->channel<1>();
+        port0 = &device->ports().protocol;
+        port1 = &device->ports().debug;
     }
     void TearDown() override {
         delete host;
@@ -66,8 +70,8 @@ protected:
 TEST_F(CdcChannel, lineCodingRoundTrips) {
     host->setLineCoding(K_PORT0_CONTROL_INTERFACE, 9600, 7);
     EXPECT_FALSE(host->controlIsStalled());
-    EXPECT_EQ(device->channel<0>().getLineCoding().baud_rate, 9600u);
-    EXPECT_EQ(device->channel<0>().getLineCoding().data_bits, 7);
+    EXPECT_EQ(device->ports().protocol.getLineCoding().baud_rate, 9600u);
+    EXPECT_EQ(device->ports().protocol.getLineCoding().data_bits, 7);
 
     const std::vector<uint8_t> read = host->controlTransferIn(FakeHost::K_IN_CLASS_ITF, cdc::K_REQUEST_GET_LINE_CODING,
                                                               0, K_PORT0_CONTROL_INTERFACE, 7);
@@ -75,14 +79,14 @@ TEST_F(CdcChannel, lineCodingRoundTrips) {
     uint32_t baud = 0;
     memcpy(&baud, read.data(), 4);
     EXPECT_EQ(baud, 9600u);
-    EXPECT_EQ(device->channel<1>().getLineCoding().baud_rate, 115200u) << "must not leak to the other port";
+    EXPECT_EQ(device->ports().debug.getLineCoding().baud_rate, 115200u) << "must not leak to the other port";
 }
 
 TEST_F(CdcChannel, controlLineStateIsRoutedToTheRightPort) {
     host->setControlLineState(K_PORT1_CONTROL_INTERFACE, true, false);
-    EXPECT_TRUE(device->channel<1>().getDtr());
-    EXPECT_FALSE(device->channel<1>().getRts());
-    EXPECT_FALSE(device->channel<0>().getDtr());
+    EXPECT_TRUE(device->ports().debug.getDtr());
+    EXPECT_FALSE(device->ports().debug.getRts());
+    EXPECT_FALSE(device->ports().protocol.getDtr());
 }
 
 TEST_F(CdcChannel, sendBreakIsAccepted) {
@@ -93,10 +97,10 @@ TEST_F(CdcChannel, sendBreakIsAccepted) {
 /// ------------------------------ connection state and transmit policy ------------------------------
 
 TEST_F(CdcChannel, notConnectedUntilHostAssertsDtr) {
-    EXPECT_FALSE(device->channel<0>().isConnected());
+    EXPECT_FALSE(device->ports().protocol.isConnected());
     host->openPort(K_PORT0_CONTROL_INTERFACE);
-    EXPECT_TRUE(device->channel<0>().isConnected());
-    EXPECT_FALSE(device->channel<1>().isConnected());
+    EXPECT_TRUE(device->ports().protocol.isConnected());
+    EXPECT_FALSE(device->ports().debug.isConnected());
 }
 
 TEST_F(CdcChannel, transmitWhileNobodyIsListeningDropsInsteadOfBlocking) {
@@ -108,9 +112,9 @@ TEST_F(CdcChannel, transmitWhileNobodyIsListeningDropsInsteadOfBlocking) {
 
 TEST_F(CdcChannel, suspendedBusCountsAsDisconnected) {
     host->openPort(K_PORT0_CONTROL_INTERFACE);
-    ASSERT_TRUE(device->channel<0>().isConnected());
+    ASSERT_TRUE(device->ports().protocol.isConnected());
     host->suspend();
-    EXPECT_FALSE(device->channel<0>().isConnected());
+    EXPECT_FALSE(device->ports().protocol.isConnected());
     port0->transmitByte('x');
     EXPECT_EQ(device->getStats().tx_drops, 1u);
 }
@@ -182,7 +186,7 @@ TEST_F(CdcChannel, flushTxReturnsOnceHostHasCollectedEverything) {
     // Host collects while flush is waiting: emulate by collecting first, then flushing (single-threaded test).
     host->collectIn(K_PORT0_IN);
     fake_hardware::setClockAutoAdvanceUs(1);
-    device->channel<0>().flushTx();  // must return promptly: ring empty and endpoint idle
+    device->ports().protocol.flushTx();  // must return promptly: ring empty and endpoint idle
     EXPECT_FALSE(FakeHost::inArmed(K_PORT0_IN));
 }
 
@@ -235,7 +239,7 @@ TEST_F(CdcChannel, busResetForgetsBufferedDataAndConnectionState) {
     host->sendOut(K_PORT0_OUT, "stale");
     port0->transmitByte('q');
     host->busReset();
-    EXPECT_FALSE(device->channel<0>().isConnected());
+    EXPECT_FALSE(device->ports().protocol.isConnected());
     EXPECT_EQ(port0->getReceivedBytesAvailableAmount(), 0u);
     host->enumerate();
     EXPECT_TRUE(FakeHost::outArmed(K_PORT0_OUT)) << "re-armed after re-enumeration";
@@ -253,7 +257,10 @@ TEST_F(CdcChannel, bootloaderTouchRebootsOnTwelveHundredBaudThenDtrDrop) {
 TEST(CdcChannelBootloaderTouchDisabled, twelveHundredBaudIsIgnoredWhenDisabled) {
     constexpr DeviceConfig K_NO_TOUCH{.vendor_id = 1, .product_id = 1, .bootloader_touch_enabled = false};
     fake_hardware::reset();
-    UsbDevice<K_NO_TOUCH, Cdc<128, 128>> device({.manufacturer = "M", .product = "P", .function_names = {"A"}});
+    struct NoTouchPorts {
+        UsbCdcChannel<128, 128> only;
+    };
+    UsbDevice<K_NO_TOUCH, NoTouchPorts> device({.manufacturer = "M", .product = "P", .function_names = {"A"}});
     device.init();
     FakeHost host(device);
     host.enumerate();
