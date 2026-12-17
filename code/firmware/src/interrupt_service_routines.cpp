@@ -18,7 +18,7 @@ extern drivers::BufferedAsyncUartDriver<128, 128> communication_uart_driver;
 extern serial_communication_framework::SlaveHandler protocol_handler;
 extern drivers::TimerDriver                         communication_timeout_timer;
 
-extern hw_mappings::UsbDevice usb_device;
+extern drivers::usb::UsbDevice usb_device;
 
 ATTRIBUTE_ISR void periodicLedUpdateTimerISR() {
     status_led_controller.periodicUpdate(led_update_timer.getElapsedMilliseconds());

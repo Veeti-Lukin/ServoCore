@@ -1,10 +1,11 @@
 // Enumeration tests: the device driven by a simulated host through the full control-transfer sequence.
 #include <gtest/gtest.h>
 
+#include <array>
 #include <string>
 #include <vector>
 
-#include "drivers/usb/UsbCdcChannel.h"
+#include "drivers/usb/UsbCdcPort.h"
 #include "drivers/usb/UsbDevice.h"
 #include "fake_hardware.h"
 #include "fake_host.h"
@@ -20,11 +21,8 @@ constexpr DeviceConfig K_CONFIG{.vendor_id = 0x2E8A, .product_id = 0x000A};
 // Exactly 31 characters: its string descriptor is 2 + 62 = 64 bytes, one full packet, which forces a ZLP.
 constexpr const char* K_LONG_PRODUCT = "0123456789012345678901234567890";
 
-struct Ports {
-    UsbCdcChannel<256, 256> protocol;
-    UsbCdcChannel<128, 128> debug;
-};
-using Device                         = UsbDevice<K_CONFIG, Ports>;
+using Ports                          = std::array<UsbCdcPort, 2>;
+const UsbDevice::Strings K_STRINGS   = {.manufacturer = "M", .product = "P", .port_names = {"A", "B"}};
 
 std::string utf16leToAscii(const std::vector<uint8_t>& descriptor) {
     std::string out;
@@ -36,8 +34,9 @@ class Enumeration : public ::testing::Test {
 protected:
     void SetUp() override {
         fake_hardware::reset();
-        device = new Device(
-            {.manufacturer = "Veeti Lukin", .product = K_LONG_PRODUCT, .function_names = {"Protocol", "Debug"}});
+        device = new UsbDevice(
+            K_CONFIG, {.manufacturer = "Veeti Lukin", .product = K_LONG_PRODUCT, .port_names = {"Protocol", "Debug"}},
+            ports);
         device->init();
         host = new FakeHost(*device);
     }
@@ -45,8 +44,9 @@ protected:
         delete host;
         delete device;
     }
-    Device*   device = nullptr;
-    FakeHost* host   = nullptr;
+    Ports      ports;
+    UsbDevice* device = nullptr;
+    FakeHost*  host   = nullptr;
 };
 
 }  // namespace
@@ -58,20 +58,33 @@ TEST_F(Enumeration, initBringsUpControllerAndConnectsWithoutVbusSense) {
     EXPECT_TRUE(usb_hw->inte & USB_INTS_DEV_SUSPEND_BITS);
     EXPECT_TRUE(device->isVbusPresent());
     // All six endpoints programmed with distinct buffers.
-    for (const EndpointPlan& ep : Device::Plan::K_ENDPOINTS) {
-        const uint32_t control =
-            ep.isIn() ? usb_dpram->ep_ctrl[ep.number() - 1].in : usb_dpram->ep_ctrl[ep.number() - 1].out;
-        EXPECT_TRUE(control & EP_CTRL_ENABLE_BITS) << "endpoint " << int(ep.address);
-        EXPECT_EQ(control & 0xFFFF, ep.dpram_offset);
-        EXPECT_EQ((control >> EP_CTRL_BUFFER_TYPE_LSB) & 0x3, ep.transfer_type);
+    for (size_t port = 0; port < 2; port++) {
+        struct Expected {
+            uint32_t control;
+            uint16_t offset;
+            uint8_t  type;
+        };
+        const Expected expected[] = {
+            {usb_dpram->ep_ctrl[notificationEndpoint(port) - 1].in, bufferOffset(port, PortBuffer::notification),
+             K_TRANSFER_TYPE_INTERRUPT},
+            {usb_dpram->ep_ctrl[dataEndpoint(port) - 1].out, bufferOffset(port, PortBuffer::data_out),
+             K_TRANSFER_TYPE_BULK},
+            {usb_dpram->ep_ctrl[dataEndpoint(port) - 1].in, bufferOffset(port, PortBuffer::data_in),
+             K_TRANSFER_TYPE_BULK},
+        };
+        for (const Expected& e : expected) {
+            EXPECT_TRUE(e.control & EP_CTRL_ENABLE_BITS) << "port " << port;
+            EXPECT_EQ(e.control & 0xFFFF, e.offset);
+            EXPECT_EQ((e.control >> EP_CTRL_BUFFER_TYPE_LSB) & 0x3, e.type);
+        }
     }
 }
 
-TEST_F(Enumeration, deviceDescriptorIsServedFromThePlan) {
+TEST_F(Enumeration, deviceDescriptorIsServed) {
     const std::vector<uint8_t> d = host->getDescriptor(K_DESCRIPTOR_TYPE_DEVICE, 0, 64);
     ASSERT_EQ(d.size(), 18u);
-    EXPECT_EQ(std::vector<uint8_t>(Device::Plan::K_DEVICE_DESCRIPTOR.begin(), Device::Plan::K_DEVICE_DESCRIPTOR.end()),
-              d);
+    const auto expected = makeDeviceDescriptor(K_CONFIG);
+    EXPECT_EQ(std::vector<uint8_t>(expected.begin(), expected.end()), d);
 }
 
 TEST_F(Enumeration, setAddressTakesEffectOnlyAfterStatusStage) {
@@ -86,10 +99,9 @@ TEST_F(Enumeration, setAddressTakesEffectOnlyAfterStatusStage) {
 TEST_F(Enumeration, configurationDescriptorIsSentInFullOverSeveralPackets) {
     std::vector<int>           sizes;
     const std::vector<uint8_t> d = host->getDescriptor(K_DESCRIPTOR_TYPE_CONFIGURATION, 0, 255, 0, &sizes);
-    ASSERT_EQ(d.size(), Device::Plan::K_CONFIGURATION_DESCRIPTOR.size());
-    EXPECT_EQ(std::vector<uint8_t>(Device::Plan::K_CONFIGURATION_DESCRIPTOR.begin(),
-                                   Device::Plan::K_CONFIGURATION_DESCRIPTOR.end()),
-              d);
+    const std::span<const uint8_t> expected = device->getConfigurationDescriptor();
+    ASSERT_EQ(d.size(), 9u + 2 * 66);
+    EXPECT_EQ(std::vector<uint8_t>(expected.begin(), expected.end()), d);
     EXPECT_EQ(sizes, (std::vector<int>{64, 64, 13}));
     // Data stage starts with DATA1 and toggles; a host drops packets with the wrong PID as retransmissions.
     EXPECT_EQ(host->in_pids[0], (std::vector<bool>{true, false, true}));
@@ -116,7 +128,7 @@ TEST_F(Enumeration, hostAskingForOnlyNineBytesGetsExactlyNine) {
 
 TEST_F(Enumeration, fullPacketShortTransferIsTerminatedWithZeroLengthPacket) {
     std::vector<int>           sizes;
-    const std::vector<uint8_t> d = host->getDescriptor(K_DESCRIPTOR_TYPE_STRING, Device::Plan::K_STRING_INDEX_PRODUCT,
+    const std::vector<uint8_t> d = host->getDescriptor(K_DESCRIPTOR_TYPE_STRING, K_STRING_INDEX_PRODUCT,
                                                        255, K_LANGUAGE_ID_ENGLISH_US, &sizes);
     EXPECT_EQ(d.size(), 64u);
     EXPECT_EQ(sizes, (std::vector<int>{64, 0})) << "64 bytes of a 255-byte request needs a terminating ZLP";
@@ -146,9 +158,9 @@ TEST_F(Enumeration, stringDescriptorsIncludeLanguageNamesAndUniqueIdSerial) {
 TEST_F(Enumeration, setConfigurationConfiguresDeviceAndArmsBothPortsForReception) {
     host->enumerate();
     EXPECT_TRUE(device->isConfigured());
-    EXPECT_TRUE(FakeHost::outArmed(1)) << "port 0 data OUT not armed";
-    EXPECT_TRUE(FakeHost::outArmed(2)) << "port 1 data OUT not armed";
-    EXPECT_FALSE(FakeHost::inArmed(2)) << "nothing to send yet";
+    EXPECT_TRUE(FakeHost::outArmed(dataEndpoint(0))) << "port 0 data OUT not armed";
+    EXPECT_TRUE(FakeHost::outArmed(dataEndpoint(1))) << "port 1 data OUT not armed";
+    EXPECT_FALSE(FakeHost::inArmed(dataEndpoint(0))) << "nothing to send yet";
 }
 
 TEST_F(Enumeration, unsupportedRequestsStall) {
@@ -191,16 +203,17 @@ TEST_F(Enumeration, suspendAndResumeAreTracked) {
 
 TEST(EnumerationWithVbusSense, pinSelectsTheDetectionMode) {
     fake_hardware::reset();
-    Device none({.manufacturer = "M", .product = "P", .function_names = {"A", "B"}}, -1);
-    EXPECT_EQ(none.getVbusSenseMode(), UsbDeviceBase::VbusSense::none);
+    Ports     ports;
+    UsbDevice none(K_CONFIG, K_STRINGS, ports, -1);
+    EXPECT_EQ(none.getVbusSenseMode(), UsbDevice::VbusSense::none);
     // Every third GPIO from 1 can be muxed to the controller's VBUS_DETECT input.
     for (int pin : {1, 4, 7, 22, 25, 28}) {
-        Device d({.manufacturer = "M", .product = "P", .function_names = {"A", "B"}}, pin);
-        EXPECT_EQ(d.getVbusSenseMode(), UsbDeviceBase::VbusSense::controller_pin) << "GPIO " << pin;
+        UsbDevice d(K_CONFIG, K_STRINGS, ports, pin);
+        EXPECT_EQ(d.getVbusSenseMode(), UsbDevice::VbusSense::controller_pin) << "GPIO " << pin;
     }
     for (int pin : {0, 2, 24, 26}) {
-        Device d({.manufacturer = "M", .product = "P", .function_names = {"A", "B"}}, pin);
-        EXPECT_EQ(d.getVbusSenseMode(), UsbDeviceBase::VbusSense::polled_gpio) << "GPIO " << pin;
+        UsbDevice d(K_CONFIG, K_STRINGS, ports, pin);
+        EXPECT_EQ(d.getVbusSenseMode(), UsbDevice::VbusSense::polled_gpio) << "GPIO " << pin;
     }
 }
 
@@ -208,7 +221,8 @@ TEST(EnumerationWithVbusSense, pinSelectsTheDetectionMode) {
 TEST(EnumerationWithVbusSense, controllerPinModeLeavesGatingToTheHardware) {
     fake_hardware::reset();
     constexpr int K_VBUS_PIN = 22;
-    Device        device({.manufacturer = "M", .product = "P", .function_names = {"A", "B"}}, K_VBUS_PIN);
+    Ports         ports;
+    UsbDevice     device(K_CONFIG, K_STRINGS, ports, K_VBUS_PIN);
 
     usb_hw->sie_status = 0;  // no VBUS at the controller's input
     device.init();
@@ -226,13 +240,13 @@ TEST(EnumerationWithVbusSense, controllerPinModeLeavesGatingToTheHardware) {
     EXPECT_TRUE(device.isVbusPresent());
     host.enumerate();
     host.openPort(0);
-    EXPECT_TRUE(device.ports().protocol.isConnected());
+    EXPECT_TRUE(ports[0].isConnected());
 
     usb_hw->sie_status &= ~USB_SIE_STATUS_VBUS_DETECTED_BITS;  // cable pulled
     device.run();
     EXPECT_FALSE(device.isVbusPresent());
     EXPECT_FALSE(device.isConfigured());
-    EXPECT_FALSE(device.ports().protocol.isConnected());
+    EXPECT_FALSE(ports[0].isConnected());
     EXPECT_EQ(usb_hw->dev_addr_ctrl, 0u);
     EXPECT_TRUE(usb_hw->sie_ctrl & USB_SIE_CTRL_PULLUP_EN_BITS) << "software must not touch the pull-up in this mode";
 
@@ -246,11 +260,12 @@ TEST(EnumerationWithVbusSense, controllerPinModeLeavesGatingToTheHardware) {
 TEST(EnumerationWithVbusSense, polledGpioModeGatesPullupFromRun) {
     fake_hardware::reset();
     constexpr int K_VBUS_PIN = 24;
-    Device        device({.manufacturer = "M", .product = "P", .function_names = {"A", "B"}}, K_VBUS_PIN);
+    Ports         ports;
+    UsbDevice     device(K_CONFIG, K_STRINGS, ports, K_VBUS_PIN);
 
     fake_hardware::setGpioInput(K_VBUS_PIN, false);
     device.init();
-    EXPECT_EQ(device.getVbusSenseMode(), UsbDeviceBase::VbusSense::polled_gpio);
+    EXPECT_EQ(device.getVbusSenseMode(), UsbDevice::VbusSense::polled_gpio);
     EXPECT_TRUE(usb_hw->pwr & USB_USB_PWR_VBUS_DETECT_OVERRIDE_EN_BITS);
     EXPECT_TRUE(fake_hardware::gpioIsInput(K_VBUS_PIN));
     EXPECT_FALSE(usb_hw->sie_ctrl & USB_SIE_CTRL_PULLUP_EN_BITS) << "must not present the pull-up without VBUS";
@@ -269,5 +284,5 @@ TEST(EnumerationWithVbusSense, polledGpioModeGatesPullupFromRun) {
     device.run();
     EXPECT_FALSE(usb_hw->sie_ctrl & USB_SIE_CTRL_PULLUP_EN_BITS);
     EXPECT_FALSE(device.isConfigured());
-    EXPECT_FALSE(device.ports().protocol.isConnected());
+    EXPECT_FALSE(ports[0].isConnected());
 }

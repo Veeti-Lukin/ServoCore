@@ -1,4 +1,4 @@
-#include "drivers/usb/UsbDeviceBase.h"
+#include "drivers/usb/UsbDevice.h"
 
 #include <hardware/address_mapped.h>
 #include <hardware/gpio.h>
@@ -41,10 +41,28 @@ uint8_t* dpramBase() { return reinterpret_cast<uint8_t*>(usb_dpram); }
 
 /// ------------------------------ Construction / lifecycle ------------------------------
 
-UsbDeviceBase::UsbDeviceBase(int vbus_detect_pin)
-    : vbus_detect_pin_(vbus_detect_pin), vbus_sense_(vbusSenseModeForPin(vbus_detect_pin)) {}
+UsbDevice::UsbDevice(const DeviceConfig& config, const Strings& strings, std::span<UsbCdcPort> ports,
+                     int vbus_detect_pin)
+    : config_(config),
+      ports_(ports),
+      vbus_detect_pin_(vbus_detect_pin),
+      vbus_sense_(vbusSenseModeForPin(vbus_detect_pin)) {
+    ASSERT_WITH_MESSAGE(!ports_.empty() && ports_.size() <= K_MAX_CDC_PORTS, "UsbDevice supports 1..4 CDC ports");
+    ASSERT_WITH_MESSAGE(isValidConfig(config_), "USB power configuration cannot be described to a host");
 
-UsbDeviceBase::VbusSense UsbDeviceBase::vbusSenseModeForPin(int pin) {
+    device_descriptor_               = makeDeviceDescriptor(config_);
+    configuration_descriptor_length_ = writeConfigurationDescriptor(config_, ports_.size(), configuration_descriptor_);
+
+    strings_[K_STRING_INDEX_MANUFACTURER] = strings.manufacturer;
+    strings_[K_STRING_INDEX_PRODUCT]      = strings.product;
+    strings_[K_STRING_INDEX_SERIAL]       = strings.serial;
+    for (size_t i = 0; i < ports_.size(); i++) {
+        strings_[portNameString(i)] = strings.port_names[i];
+        ports_[i].attach(*this);
+    }
+}
+
+UsbDevice::VbusSense UsbDevice::vbusSenseModeForPin(int pin) {
     if (pin < 0) {
         return VbusSense::none;
     }
@@ -52,21 +70,11 @@ UsbDeviceBase::VbusSense UsbDeviceBase::vbusSenseModeForPin(int pin) {
     return (pin % 3 == 1) ? VbusSense::controller_pin : VbusSense::polled_gpio;
 }
 
-void UsbDeviceBase::attachTables(const Tables& tables) {
-    tables_ = tables;
-    ASSERT_WITH_MESSAGE(tables_.endpoint_plans.size() == tables_.endpoint_states.size(),
-                        "Endpoint plan and state tables must have the same length");
-    // Endpoint states are looked up by functions when they bind, before init() programs the hardware.
-    for (size_t i = 0; i < tables_.endpoint_plans.size(); i++) {
-        tables_.endpoint_states[i].plan = &tables_.endpoint_plans[i];
-    }
-}
-
-void UsbDeviceBase::init() {
+void UsbDevice::init() {
     // Serial number from the chip's unique ID unless the application supplied one.
-    if (tables_.strings.size() > 3 && tables_.strings[3] == nullptr) {
+    if (strings_[K_STRING_INDEX_SERIAL] == nullptr) {
         pico_get_unique_board_id_string(unique_serial_, sizeof(unique_serial_));
-        tables_.strings[3] = unique_serial_;
+        strings_[K_STRING_INDEX_SERIAL] = unique_serial_;
     }
 
     configureVbusSense();
@@ -93,13 +101,13 @@ void UsbDeviceBase::init() {
     }
 }
 
-void UsbDeviceBase::deInit() {
+void UsbDevice::deInit() {
     disconnect();
     irq_set_enabled(K_NVIC_INTERRUPT_NUMBER, false);
     reset_block_mask(RESETS_RESET_USBCTRL_BITS);
 }
 
-void UsbDeviceBase::run() {
+void UsbDevice::run() {
     switch (vbus_sense_) {
         case VbusSense::none:
             return;
@@ -113,7 +121,7 @@ void UsbDeviceBase::run() {
     }
 }
 
-void UsbDeviceBase::onVbusChanged(bool present) {
+void UsbDevice::onVbusChanged(bool present) {
     if (present == stats_.vbus_present) {
         return;
     }
@@ -133,7 +141,7 @@ void UsbDeviceBase::onVbusChanged(bool present) {
 
 /// ------------------------------ Hardware ------------------------------
 
-void UsbDeviceBase::resetController() {
+void UsbDevice::resetController() {
     reset_block_mask(RESETS_RESET_USBCTRL_BITS);
     unreset_block_mask_wait_blocking(RESETS_RESET_USBCTRL_BITS);
 
@@ -158,7 +166,7 @@ void UsbDeviceBase::resetController() {
     resetTransferState();
 }
 
-void UsbDeviceBase::configureVbusSense() {
+void UsbDevice::configureVbusSense() {
     switch (vbus_sense_) {
         case VbusSense::none:
             break;
@@ -175,27 +183,32 @@ void UsbDeviceBase::configureVbusSense() {
     }
 }
 
-void UsbDeviceBase::programEndpoints() {
-    for (size_t i = 0; i < tables_.endpoint_plans.size(); i++) {
-        const EndpointPlan& plan  = tables_.endpoint_plans[i];
-        EndpointState&      state = tables_.endpoint_states[i];
-        const uint8_t       n     = plan.number();
+// Each port has three endpoints, numbered and placed by usb_descriptors.h. The notification endpoint is described
+// to the host and enabled, but never sent on, so it has no runtime state.
+void UsbDevice::programEndpoints() {
+    const auto endpointControl = [](uint8_t transfer_type, uint16_t dpram_offset) {
+        return K_EP_CTRL_ENABLE | K_EP_CTRL_INT_PER_BUFFER |
+               (static_cast<uint32_t>(transfer_type) << K_EP_CTRL_TYPE_LSB) | dpram_offset;
+    };
 
-        ASSERT_WITH_MESSAGE(n >= 1 && n <= K_MAX_ENDPOINTS_PER_DIRECTION, "Endpoint number out of range");
+    for (size_t i = 0; i < ports_.size(); i++) {
+        UsbCdcPort&   port         = ports_[i];
+        const uint8_t notification = notificationEndpoint(i);
+        const uint8_t data         = dataEndpoint(i);
 
-        state.plan                 = &plan;
-        state.endpoint_control     = plan.isIn() ? &usb_dpram->ep_ctrl[n - 1].in : &usb_dpram->ep_ctrl[n - 1].out;
-        state.buffer_control       = plan.isIn() ? &usb_dpram->ep_buf_ctrl[n].in : &usb_dpram->ep_buf_ctrl[n].out;
-        state.buffer               = dpramBase() + plan.dpram_offset;
-        state.next_packet_is_data1 = false;
-        state.busy                 = false;
+        usb_dpram->ep_ctrl[notification - 1].in =
+            endpointControl(K_TRANSFER_TYPE_INTERRUPT, bufferOffset(i, PortBuffer::notification));
+        usb_dpram->ep_ctrl[data - 1].out = endpointControl(K_TRANSFER_TYPE_BULK, bufferOffset(i, PortBuffer::data_out));
+        usb_dpram->ep_ctrl[data - 1].in  = endpointControl(K_TRANSFER_TYPE_BULK, bufferOffset(i, PortBuffer::data_in));
 
-        *state.endpoint_control = K_EP_CTRL_ENABLE | K_EP_CTRL_INT_PER_BUFFER |
-                                  (static_cast<uint32_t>(plan.transfer_type) << K_EP_CTRL_TYPE_LSB) | plan.dpram_offset;
+        port.data_out_ = Endpoint{.buffer_control = &usb_dpram->ep_buf_ctrl[data].out,
+                                  .buffer         = dpramBase() + bufferOffset(i, PortBuffer::data_out)};
+        port.data_in_  = Endpoint{.buffer_control = &usb_dpram->ep_buf_ctrl[data].in,
+                                  .buffer         = dpramBase() + bufferOffset(i, PortBuffer::data_in)};
     }
 }
 
-void UsbDeviceBase::connect() {
+void UsbDevice::connect() {
     if (pullup_enabled_) {
         return;
     }
@@ -203,7 +216,7 @@ void UsbDeviceBase::connect() {
     USB_HW_SET->sie_ctrl = USB_SIE_CTRL_PULLUP_EN_BITS;
 }
 
-void UsbDeviceBase::disconnect() {
+void UsbDevice::disconnect() {
     if (pullup_enabled_) {
         USB_HW_CLEAR->sie_ctrl = USB_SIE_CTRL_PULLUP_EN_BITS;
         pullup_enabled_        = false;
@@ -214,39 +227,28 @@ void UsbDeviceBase::disconnect() {
 
 // The controller can pick up a buffer the moment AVAIL is set, so the length and flags are written first and
 // AVAIL is set in a second write after a short delay (this is the sequence the SDK's low-level example uses).
-void UsbDeviceBase::writeBufferControl(volatile uint32_t* buffer_control, uint32_t value) {
+void UsbDevice::writeBufferControl(volatile uint32_t* buffer_control, uint32_t value) {
     *buffer_control = value & ~USB_BUF_CTRL_AVAIL;
     __asm volatile("nop\nnop\nnop");
     *buffer_control = value;
 }
 
-/// ------------------------------ Services for functions ------------------------------
+/// ------------------------------ Services for the ports ------------------------------
 
-UsbDeviceBase::InterruptGuard::InterruptGuard() : was_enabled_(irq_is_enabled(K_NVIC_INTERRUPT_NUMBER)) {
+UsbDevice::InterruptGuard::InterruptGuard() : was_enabled_(irq_is_enabled(K_NVIC_INTERRUPT_NUMBER)) {
     if (was_enabled_) {
         irq_set_enabled(K_NVIC_INTERRUPT_NUMBER, false);
     }
 }
 
-UsbDeviceBase::InterruptGuard::~InterruptGuard() {
+UsbDevice::InterruptGuard::~InterruptGuard() {
     if (was_enabled_) {
         irq_set_enabled(K_NVIC_INTERRUPT_NUMBER, true);
     }
 }
 
-EndpointState& UsbDeviceBase::getEndpoint(uint8_t function_index, uint8_t index_in_function) {
-    for (size_t i = 0; i < tables_.endpoint_plans.size(); i++) {
-        const EndpointPlan& plan = tables_.endpoint_plans[i];
-        if (plan.function_index == function_index && plan.index_in_function == index_in_function) {
-            return tables_.endpoint_states[i];
-        }
-    }
-    ASSERT_WITH_MESSAGE(false, "Function asked for an endpoint that is not in the plan");
-    return tables_.endpoint_states[0];
-}
-
-void UsbDeviceBase::armOut(EndpointState& endpoint) {
-    uint32_t value = endpoint.plan->max_packet_size | USB_BUF_CTRL_AVAIL;
+void UsbDevice::armOut(Endpoint& endpoint) {
+    uint32_t value = K_FULL_SPEED_MAX_PACKET_SIZE | USB_BUF_CTRL_AVAIL;
     if (endpoint.next_packet_is_data1) {
         value |= USB_BUF_CTRL_DATA1_PID;
     }
@@ -255,8 +257,8 @@ void UsbDeviceBase::armOut(EndpointState& endpoint) {
     writeBufferControl(endpoint.buffer_control, value);
 }
 
-void UsbDeviceBase::startIn(EndpointState& endpoint, std::span<const uint8_t> data) {
-    ASSERT_WITH_MESSAGE(data.size() <= endpoint.plan->max_packet_size, "IN packet larger than max packet size");
+void UsbDevice::startIn(Endpoint& endpoint, std::span<const uint8_t> data) {
+    ASSERT_WITH_MESSAGE(data.size() <= K_FULL_SPEED_MAX_PACKET_SIZE, "IN packet larger than max packet size");
     if (!data.empty()) {
         memcpy(endpoint.buffer, data.data(), data.size());
     }
@@ -269,11 +271,11 @@ void UsbDeviceBase::startIn(EndpointState& endpoint, std::span<const uint8_t> da
     writeBufferControl(endpoint.buffer_control, value);
 }
 
-void UsbDeviceBase::rebootToBootloader() { reset_usb_boot(0, 0); }
+void UsbDevice::rebootToBootloader() { reset_usb_boot(0, 0); }
 
 /// ------------------------------ Interrupt handling ------------------------------
 
-void UsbDeviceBase::handleInterrupt() {
+void UsbDevice::handleInterrupt() {
     const uint32_t status = usb_hw->ints;
 
     if (status & USB_INTS_BUS_RESET_BITS) {
@@ -310,27 +312,39 @@ void UsbDeviceBase::handleInterrupt() {
             onControlOutComplete(length);
         }
 
-        for (size_t i = 0; i < tables_.endpoint_plans.size(); i++) {
-            const EndpointPlan& plan = tables_.endpoint_plans[i];
-            const uint32_t      bit  = bufferStatusBit(plan.number(), plan.isIn());
-            if (buffer_status & bit) {
-                USB_HW_CLEAR->buf_status = bit;
-                EndpointState& state     = tables_.endpoint_states[i];
-                const uint16_t length    = *state.buffer_control & USB_BUF_CTRL_LEN_MASK;
-                state.busy               = false;
-                tables_.functions[plan.function_index]->onEndpointComplete(state, length);
-            }
+        handleDataEndpoints(buffer_status);
+    }
+}
+
+// Only the data endpoints complete transfers: the notification endpoints are never armed.
+void UsbDevice::handleDataEndpoints(uint32_t buffer_status) {
+    for (size_t i = 0; i < ports_.size(); i++) {
+        UsbCdcPort&    port    = ports_[i];
+        const uint8_t  number  = dataEndpoint(i);
+        const uint32_t in_bit  = bufferStatusBit(number, true);
+        const uint32_t out_bit = bufferStatusBit(number, false);
+
+        if (buffer_status & in_bit) {
+            USB_HW_CLEAR->buf_status = in_bit;
+            port.data_in_.busy       = false;
+            port.onDataInComplete();
+        }
+        if (buffer_status & out_bit) {
+            USB_HW_CLEAR->buf_status = out_bit;
+            const uint16_t length    = *port.data_out_.buffer_control & USB_BUF_CTRL_LEN_MASK;
+            port.data_out_.busy      = false;
+            port.onDataOutComplete(length);
         }
     }
 }
 
-void UsbDeviceBase::onBusReset() {
+void UsbDevice::onBusReset() {
     stats_.bus_resets++;
     usb_hw->dev_addr_ctrl = 0;
     resetTransferState();
 }
 
-void UsbDeviceBase::resetTransferState() {
+void UsbDevice::resetTransferState() {
     const bool was_configured     = stats_.configured;
     stats_.configured             = false;
     stats_.suspended              = false;
@@ -340,32 +354,28 @@ void UsbDeviceBase::resetTransferState() {
     // packet armed for the old session must never be delivered to the new one.
     usb_dpram->ep_buf_ctrl[0].in  = 0;
     usb_dpram->ep_buf_ctrl[0].out = 0;
-    for (EndpointState& state : tables_.endpoint_states) {
-        state.busy                 = false;
-        state.next_packet_is_data1 = false;
-        if (state.buffer_control != nullptr) {
-            *state.buffer_control = 0;
+    for (UsbCdcPort& port : ports_) {
+        for (Endpoint* endpoint : {&port.data_out_, &port.data_in_}) {
+            endpoint->busy                 = false;
+            endpoint->next_packet_is_data1 = false;
+            if (endpoint->buffer_control != nullptr) {
+                *endpoint->buffer_control = 0;
+            }
         }
-    }
-    if (was_configured) {
-        for (UsbFunctionBase* function : tables_.functions) {
-            function->onDisconnected();
+        if (was_configured) {
+            port.onDisconnected();
         }
     }
 }
 
-UsbFunctionBase* UsbDeviceBase::findFunctionForInterface(uint8_t interface_number) {
-    for (UsbFunctionBase* function : tables_.functions) {
-        if (function->ownsInterface(interface_number)) {
-            return function;
-        }
-    }
-    return nullptr;
+UsbCdcPort* UsbDevice::portForInterface(uint16_t setup_index) {
+    const uint8_t port = portOfInterface(static_cast<uint8_t>(setup_index & 0xFF));
+    return port < ports_.size() ? &ports_[port] : nullptr;
 }
 
 /// ------------------------------ Endpoint 0: control transfers ------------------------------
 
-void UsbDeviceBase::handleSetupPacket() {
+void UsbDevice::handleSetupPacket() {
     stats_.setup_packets++;
     memcpy(&current_setup_, const_cast<const uint8_t*>(usb_dpram->setup_packet), sizeof(current_setup_));
 
@@ -387,7 +397,7 @@ void UsbDeviceBase::handleSetupPacket() {
     }
 }
 
-void UsbDeviceBase::handleStandardRequest(const SetupPacket& setup) {
+void UsbDevice::handleStandardRequest(const SetupPacket& setup) {
     switch (setup.request) {
         case K_REQUEST_SET_ADDRESS:
             // The new address takes effect only after the status stage has been acknowledged.
@@ -399,8 +409,8 @@ void UsbDeviceBase::handleStandardRequest(const SetupPacket& setup) {
         case K_REQUEST_SET_CONFIGURATION:
             stats_.configured = (setup.value != 0);
             if (stats_.configured) {
-                for (UsbFunctionBase* function : tables_.functions) {
-                    function->onConfigured();
+                for (UsbCdcPort& port : ports_) {
+                    port.onConfigured();
                 }
             }
             sendControlStatus();
@@ -416,7 +426,7 @@ void UsbDeviceBase::handleStandardRequest(const SetupPacket& setup) {
             break;
 
         case K_REQUEST_GET_STATUS:
-            control_scratch_[0] = tables_.self_powered ? 1 : 0;
+            control_scratch_[0] = config_.self_powered ? 1 : 0;
             control_scratch_[1] = 0;
             sendControlData(std::span<const uint8_t>(control_scratch_, 2), setup.length);
             break;
@@ -438,17 +448,17 @@ void UsbDeviceBase::handleStandardRequest(const SetupPacket& setup) {
     }
 }
 
-void UsbDeviceBase::handleGetDescriptor(const SetupPacket& setup) {
+void UsbDevice::handleGetDescriptor(const SetupPacket& setup) {
     const uint8_t type  = static_cast<uint8_t>(setup.value >> 8);
     const uint8_t index = static_cast<uint8_t>(setup.value & 0xFF);
 
     switch (type) {
         case K_DESCRIPTOR_TYPE_DEVICE:
-            sendControlData(tables_.device_descriptor, setup.length);
+            sendControlData(getDeviceDescriptor(), setup.length);
             break;
 
         case K_DESCRIPTOR_TYPE_CONFIGURATION:
-            sendControlData(tables_.configuration_descriptor, setup.length);
+            sendControlData(getConfigurationDescriptor(), setup.length);
             break;
 
         case K_DESCRIPTOR_TYPE_STRING: {
@@ -469,7 +479,7 @@ void UsbDeviceBase::handleGetDescriptor(const SetupPacket& setup) {
 }
 
 // Builds string descriptor `index` into `out` as UTF-16LE from the ASCII table. Returns 0 if no such string.
-uint16_t UsbDeviceBase::buildStringDescriptor(uint8_t index, std::span<uint8_t> out) {
+uint16_t UsbDevice::buildStringDescriptor(uint8_t index, std::span<uint8_t> out) {
     if (index == 0) {
         out[0] = 4;
         out[1] = K_DESCRIPTOR_TYPE_STRING;
@@ -477,10 +487,10 @@ uint16_t UsbDeviceBase::buildStringDescriptor(uint8_t index, std::span<uint8_t> 
         out[3] = static_cast<uint8_t>(K_LANGUAGE_ID_ENGLISH_US >> 8);
         return 4;
     }
-    if (index >= tables_.strings.size() || tables_.strings[index] == nullptr) {
+    if (index >= strings_.size() || strings_[index] == nullptr) {
         return 0;
     }
-    const char*  text      = tables_.strings[index];
+    const char*  text      = strings_[index];
     const size_t max_chars = (out.size() - 2) / 2;
     size_t       count     = 0;
     while (text[count] != '\0' && count < max_chars) {
@@ -493,22 +503,22 @@ uint16_t UsbDeviceBase::buildStringDescriptor(uint8_t index, std::span<uint8_t> 
     return out[0];
 }
 
-void UsbDeviceBase::handleClassRequest(const SetupPacket& setup) {
-    UsbFunctionBase* function = findFunctionForInterface(static_cast<uint8_t>(setup.index & 0xFF));
-    if (function == nullptr) {
+void UsbDevice::handleClassRequest(const SetupPacket& setup) {
+    UsbCdcPort* port = portForInterface(setup.index);
+    if (port == nullptr) {
         stallControl();
         return;
     }
 
     if (setup.request_type & K_REQUEST_DIRECTION_IN) {
-        const int written = function->onControlIn(setup, control_scratch_);
+        const int written = port->onControlIn(setup, control_scratch_);
         if (written < 0) {
             stallControl();
             return;
         }
         sendControlData(std::span<const uint8_t>(control_scratch_, static_cast<size_t>(written)), setup.length);
     } else if (setup.length == 0) {
-        if (function->onControlOut(setup, {})) {
+        if (port->onControlOut(setup, {})) {
             sendControlStatus();
         } else {
             stallControl();
@@ -522,7 +532,7 @@ void UsbDeviceBase::handleClassRequest(const SetupPacket& setup) {
 
 // Starts a device-to-host data stage. `data` must stay valid until the transfer completes (descriptors are
 // constexpr tables; short replies are staged in control_scratch_).
-void UsbDeviceBase::sendControlData(std::span<const uint8_t> data, uint16_t requested_length) {
+void UsbDevice::sendControlData(std::span<const uint8_t> data, uint16_t requested_length) {
     if (requested_length == 0) {
         // No data stage was requested: the transfer ends with a device-to-host zero-length status packet.
         sendControlStatus();
@@ -542,7 +552,7 @@ void UsbDeviceBase::sendControlData(std::span<const uint8_t> data, uint16_t requ
     pumpControlIn();
 }
 
-void UsbDeviceBase::pumpControlIn() {
+void UsbDevice::pumpControlIn() {
     uint16_t chunk = control_in_remaining_;
     if (chunk > K_FULL_SPEED_MAX_PACKET_SIZE) {
         chunk = K_FULL_SPEED_MAX_PACKET_SIZE;
@@ -573,13 +583,13 @@ void UsbDeviceBase::pumpControlIn() {
 }
 
 // Zero-length DATA1 IN packet: the status stage of a host-to-device or no-data control transfer.
-void UsbDeviceBase::sendControlStatus() {
+void UsbDevice::sendControlStatus() {
     control_stage_    = ControlStage::status_in;
     control_in_data1_ = true;
     writeBufferControl(&usb_dpram->ep_buf_ctrl[0].in, USB_BUF_CTRL_FULL | USB_BUF_CTRL_AVAIL | USB_BUF_CTRL_DATA1_PID);
 }
 
-void UsbDeviceBase::armControlOut(uint16_t length) {
+void UsbDevice::armControlOut(uint16_t length) {
     uint32_t value = length | USB_BUF_CTRL_AVAIL;
     if (control_out_data1_) {
         value |= USB_BUF_CTRL_DATA1_PID;
@@ -588,7 +598,7 @@ void UsbDeviceBase::armControlOut(uint16_t length) {
     writeBufferControl(&usb_dpram->ep_buf_ctrl[0].out, value);
 }
 
-void UsbDeviceBase::stallControl() {
+void UsbDevice::stallControl() {
     stats_.control_stalls++;
     usb_dpram->ep_buf_ctrl[0].in  = USB_BUF_CTRL_STALL;
     usb_dpram->ep_buf_ctrl[0].out = USB_BUF_CTRL_STALL;
@@ -596,7 +606,7 @@ void UsbDeviceBase::stallControl() {
     control_stage_                = ControlStage::idle;
 }
 
-void UsbDeviceBase::onControlInComplete() {
+void UsbDevice::onControlInComplete() {
     switch (control_stage_) {
         case ControlStage::data_in:
             pumpControlIn();
@@ -614,17 +624,16 @@ void UsbDeviceBase::onControlInComplete() {
     }
 }
 
-void UsbDeviceBase::onControlOutComplete(uint16_t length) {
+void UsbDevice::onControlOutComplete(uint16_t length) {
     switch (control_stage_) {
         case ControlStage::status_out:
             control_stage_ = ControlStage::idle;
             break;
 
         case ControlStage::data_out: {
-            UsbFunctionBase* function = findFunctionForInterface(static_cast<uint8_t>(current_setup_.index & 0xFF));
-            const bool       handled =
-                function != nullptr &&
-                function->onControlOut(current_setup_, std::span<const uint8_t>(usb_dpram->ep0_buf_a, length));
+            UsbCdcPort* port    = portForInterface(current_setup_.index);
+            const bool  handled = port != nullptr &&
+                                 port->onControlOut(current_setup_, std::span<const uint8_t>(usb_dpram->ep0_buf_a, length));
             if (handled) {
                 sendControlStatus();
             } else {

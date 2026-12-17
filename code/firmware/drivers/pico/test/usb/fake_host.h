@@ -8,14 +8,14 @@
 #include <string>
 #include <vector>
 
-#include "drivers/usb/UsbDeviceBase.h"
+#include "drivers/usb/UsbDevice.h"
 #include "drivers/usb/usb_protocol.h"
 #include "hardware/structs/usb.h"
 #include "hardware/structs/usb_dpram.h"
 
 class FakeHost {
 public:
-    explicit FakeHost(drivers::usb::UsbDeviceBase& device) : device_(device) {}
+    explicit FakeHost(drivers::usb::UsbDevice& device) : device_(device) {}
 
     void fireInterrupt(uint32_t ints) {
         usb_hw->ints = ints;
@@ -175,7 +175,7 @@ private:
     static uint8_t lo(uint16_t v) { return static_cast<uint8_t>(v & 0xFF); }
     static uint8_t hi(uint16_t v) { return static_cast<uint8_t>(v >> 8); }
 
-    drivers::usb::UsbDeviceBase& device_;
+    drivers::usb::UsbDevice& device_;
 };
 
 #endif  // FAKEHOST_H

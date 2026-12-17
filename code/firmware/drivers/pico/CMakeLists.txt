@@ -17,13 +17,11 @@ add_library(drivers_pico
         src/SysClockDriver.cpp
 
         inc/drivers/usb/usb_protocol.h
-        inc/drivers/usb/usb_descriptor_plan.h
-        inc/drivers/usb/UsbDeviceBase.h
-        src/usb/UsbDeviceBase.cpp
-        inc/drivers/usb/UsbCdcChannelBase.h
-        src/usb/UsbCdcChannelBase.cpp
-        inc/drivers/usb/UsbCdcChannel.h
+        inc/drivers/usb/usb_descriptors.h
         inc/drivers/usb/UsbDevice.h
+        src/usb/UsbDevice.cpp
+        inc/drivers/usb/UsbCdcPort.h
+        src/usb/UsbCdcPort.cpp
 )
 
 set_target_properties(drivers_pico PROPERTIES LINKER_LANGUAGE CXX)

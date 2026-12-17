@@ -2,7 +2,6 @@
 #define HW_MAPPINGS_H
 
 #include <drivers/TimerDriver.h>
-#include <drivers/usb/UsbCdcChannel.h>
 #include <drivers/usb/UsbDevice.h>
 #include <hardware/timer.h>
 #include <hardware/uart.h>
@@ -36,20 +35,15 @@ constexpr drivers::usb::DeviceConfig K_USB_CONFIG{
     .self_powered       = true,  // MCU runs from the motor supply through the buck, not from VBUS
     .max_power_ma       = 100,
 };
+static_assert(drivers::usb::isValidConfig(K_USB_CONFIG));
 
 // GPIO wired to the USB-C VBUS divider, or -1 when the board has none. The Pico W routes VBUS sense to its
 // wireless chip, so there is nothing to read on the dev board. On the ServoCore board use one of GPIO 1, 4, 7,
-// ... 28 so the controller gates the D+ pull-up itself (see drivers::usb::UsbDeviceBase::VbusSense).
+// ... 28 so the controller gates the D+ pull-up itself (see drivers::usb::UsbDevice::VbusSense).
 constexpr int K_USB_VBUS_DETECT_PIN = -1;
 
-// The USB device this board presents. Member order is interface order and the member names are the port names;
-// interface numbers, endpoints and descriptors are derived from this struct at compile time.
-struct UsbPorts {
-    drivers::usb::UsbCdcChannel<256, 256> protocol;
-    drivers::usb::UsbCdcChannel<256, 256> debug;
-};
-
-using UsbDevice = drivers::usb::UsbDevice<K_USB_CONFIG, UsbPorts>;
+// The USB serial ports this board presents, in interface order (port i uses interfaces 2i and 2i+1).
+enum UsbPort : uint8_t { K_USB_PORT_PROTOCOL = 0, K_USB_PORT_DEBUG = 1, K_USB_PORT_COUNT };
 
 }  // namespace hw_mappings
 

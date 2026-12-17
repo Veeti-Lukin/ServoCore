@@ -4,6 +4,7 @@
 #include <hardware/structs/uart.h>
 #include <hardware/uart.h>
 
+#include <array>
 #include <cmath>
 
 #include "assert/assert.h"
@@ -13,7 +14,7 @@
 #include "drivers/PwmSliceDriver.h"
 #include "drivers/SysClockDriver.h"
 #include "drivers/TimerDriver.h"
-#include "drivers/usb/UsbCdcChannel.h"
+#include "drivers/usb/UsbCdcPort.h"
 #include "drivers/usb/UsbDevice.h"
 #include "hw_mappings.h"
 #include "interrupt_service_routines.h"
@@ -64,13 +65,14 @@ parameter_system::ParameterDefinition* parameter_buffer[64] = {nullptr};
 parameter_system::ParameterDatabase    parameter_database({parameter_buffer});
 
 // --------------------------------- USB ---------------------------------
-// Composition (two CDC ports) and identity come from hw_mappings; only the names are given here.
-hw_mappings::UsbDevice usb_device({.manufacturer   = "Veeti Lukin",
-                                   .product        = "ServoCore",
-                                   .function_names = {"ServoCore Protocol", "ServoCore Debug"}},
-                                  hw_mappings::K_USB_VBUS_DETECT_PIN);
-auto&                  usb_protocol_channel = usb_device.ports().protocol;
-auto&                  usb_debug_channel    = usb_device.ports().debug;
+std::array<drivers::usb::UsbCdcPort, hw_mappings::K_USB_PORT_COUNT> usb_ports;
+drivers::usb::UsbDevice usb_device(hw_mappings::K_USB_CONFIG,
+                                   {.manufacturer = "Veeti Lukin",
+                                    .product      = "ServoCore",
+                                    .port_names   = {"ServoCore Protocol", "ServoCore Debug"}},
+                                   usb_ports, hw_mappings::K_USB_VBUS_DETECT_PIN);
+auto& usb_protocol_channel = usb_ports[hw_mappings::K_USB_PORT_PROTOCOL];
+auto& usb_debug_channel    = usb_ports[hw_mappings::K_USB_PORT_DEBUG];
 
 // ----------------------------- COMM PROTOCOL --------------------------------
 // The same protocol is served on the field bus UART and on the USB protocol port; both handlers share the
@@ -121,8 +123,8 @@ void initHW() {
 
     // --------------- INIT USB ---------------
     // The interrupt must be live before init(): enumeration starts the moment the pull-up is presented.
-    irq_set_exclusive_handler(hw_mappings::UsbDevice::K_NVIC_INTERRUPT_NUMBER, usbISR);
-    irq_set_enabled(hw_mappings::UsbDevice::K_NVIC_INTERRUPT_NUMBER, true);
+    irq_set_exclusive_handler(drivers::usb::UsbDevice::K_NVIC_INTERRUPT_NUMBER, usbISR);
+    irq_set_enabled(drivers::usb::UsbDevice::K_NVIC_INTERRUPT_NUMBER, true);
     usb_device.init();
 
     // --------------- INIT LED PWM ---------------

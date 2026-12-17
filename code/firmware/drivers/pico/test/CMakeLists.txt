@@ -8,16 +8,16 @@ set(PICO_DRIVERS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 add_executable(usb_driver_tests
         # Driver under test, compiled unchanged
-        ${PICO_DRIVERS_DIR}/src/usb/UsbDeviceBase.cpp
-        ${PICO_DRIVERS_DIR}/src/usb/UsbCdcChannelBase.cpp
+        ${PICO_DRIVERS_DIR}/src/usb/UsbDevice.cpp
+        ${PICO_DRIVERS_DIR}/src/usb/UsbCdcPort.cpp
 
         # Simulated hardware
         pico_sdk_stubs/fake_hardware.cpp
 
         # Tests
-        usb/descriptor_plan_test.cpp
+        usb/descriptors_test.cpp
         usb/enumeration_test.cpp
-        usb/cdc_channel_test.cpp
+        usb/cdc_port_test.cpp
 )
 
 # Stubs first so that <hardware/...>, <pico/...> and <assert/assert.h> resolve to the fakes.
