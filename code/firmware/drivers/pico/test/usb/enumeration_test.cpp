@@ -147,7 +147,7 @@ TEST_F(Enumeration, stringDescriptorsIncludeLanguageNamesAndUniqueIdSerial) {
 
     EXPECT_EQ(utf16leToAscii(host->getDescriptor(K_DESCRIPTOR_TYPE_STRING, 1, 255, 0x0409)), "Veeti Lukin");
     EXPECT_EQ(utf16leToAscii(host->getDescriptor(K_DESCRIPTOR_TYPE_STRING, 3, 255, 0x0409)), "E66138528B123456")
-        << "serial must come from the chip unique ID when none is supplied";
+        << "serial must come from the chip unique ID";
     EXPECT_EQ(utf16leToAscii(host->getDescriptor(K_DESCRIPTOR_TYPE_STRING, 4, 255, 0x0409)), "Protocol");
     EXPECT_EQ(utf16leToAscii(host->getDescriptor(K_DESCRIPTOR_TYPE_STRING, 5, 255, 0x0409)), "Debug");
 

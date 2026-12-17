@@ -50,12 +50,15 @@ class UsbDevice {
 public:
     static constexpr unsigned int K_NVIC_INTERRUPT_NUMBER = USBCTRL_IRQ;
 
-    /** @brief Human-readable strings shown by the host. */
+    /**
+     * @brief Human-readable strings shown by the host.
+     *
+     * There is no serial number here: it is always the chip's unique ID, so every board reports a different one
+     * and a host can tell several boards apart (and keep each one's COM port number).
+     */
     struct Strings {
         const char* manufacturer;
         const char* product;
-        /// nullptr requests the chip's unique ID, so several boards can be told apart on one host.
-        const char* serial = nullptr;
         /// One name per port, in port order.
         std::array<const char*, K_MAX_CDC_PORTS> port_names = {};
     };
@@ -200,7 +203,7 @@ private:
     uint8_t        pending_address_                               = 0;
     uint8_t        control_scratch_[K_FULL_SPEED_MAX_PACKET_SIZE] = {};
 
-    // Serial number derived from the chip's unique ID, used when no serial string is supplied.
+    // Serial number string, read from the chip's unique ID in init().
     static constexpr size_t K_UNIQUE_SERIAL_LENGTH                     = 16;
     char                    unique_serial_[K_UNIQUE_SERIAL_LENGTH + 1] = {};
 };

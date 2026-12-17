@@ -55,7 +55,7 @@ UsbDevice::UsbDevice(const DeviceConfig& config, const Strings& strings, std::sp
 
     strings_[K_STRING_INDEX_MANUFACTURER] = strings.manufacturer;
     strings_[K_STRING_INDEX_PRODUCT]      = strings.product;
-    strings_[K_STRING_INDEX_SERIAL]       = strings.serial;
+    strings_[K_STRING_INDEX_SERIAL]       = unique_serial_;  // filled in by init()
     for (size_t i = 0; i < ports_.size(); i++) {
         strings_[portNameString(i)] = strings.port_names[i];
         ports_[i].attach(*this);
@@ -71,11 +71,8 @@ UsbDevice::VbusSense UsbDevice::vbusSenseModeForPin(int pin) {
 }
 
 void UsbDevice::init() {
-    // Serial number from the chip's unique ID unless the application supplied one.
-    if (strings_[K_STRING_INDEX_SERIAL] == nullptr) {
-        pico_get_unique_board_id_string(unique_serial_, sizeof(unique_serial_));
-        strings_[K_STRING_INDEX_SERIAL] = unique_serial_;
-    }
+    // Serial number: the chip's unique ID, so every board reports a different one.
+    pico_get_unique_board_id_string(unique_serial_, sizeof(unique_serial_));
 
     configureVbusSense();
     resetController();
