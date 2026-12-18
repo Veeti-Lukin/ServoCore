@@ -42,6 +42,28 @@ private:
     uint64_t disabled_irqs_ = 0;
 };
 
+/**
+ * @brief Disables all interrupts for its lifetime (RAII).
+ *
+ * For short sections that must not be interrupted by anything. Prefer InterruptGuard when only one or a few
+ * handlers share the state, so unrelated interrupts keep running.
+ *
+ * Restores the previous state when destroyed, so guards nest. Affects the calling core only: code on the other
+ * core keeps running.
+ */
+class GlobalInterruptGuard {
+public:
+    GlobalInterruptGuard();
+    ~GlobalInterruptGuard();
+
+    GlobalInterruptGuard(const GlobalInterruptGuard&)            = delete;
+    GlobalInterruptGuard& operator=(const GlobalInterruptGuard&) = delete;
+
+private:
+    /// Whether interrupts were on when the guard was made. If not, e.g. in a nested guard, they are left off.
+    bool were_enabled_;
+};
+
 }  // namespace drivers
 
 #endif  // FIRMWARE_DRIVERS_PICO_INTERRUPTGUARD_H

@@ -38,6 +38,7 @@ target_link_libraries(drivers_pico PRIVATE
         pico_stdlib
         hardware_pwm
         hardware_irq
+        hardware_sync
 )
 
 target_link_libraries(drivers_pico PUBLIC drivers_interfaces)
