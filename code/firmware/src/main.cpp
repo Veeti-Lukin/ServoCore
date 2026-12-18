@@ -65,13 +65,13 @@ parameter_system::ParameterDefinition* parameter_buffer[64] = {nullptr};
 parameter_system::ParameterDatabase    parameter_database({parameter_buffer});
 
 // --------------------------------- USB ---------------------------------
-std::array<drivers::usb::UsbCdcPort, hw_mappings::K_USB_PORT_COUNT> usb_ports{
-    drivers::usb::UsbCdcPort("ServoCore Protocol"),  // K_USB_PORT_PROTOCOL
-    drivers::usb::UsbCdcPort("ServoCore Debug"),     // K_USB_PORT_DEBUG
+// Add new ports at the end: the position decides the USB interface numbers, which a PC uses to remember COM ports.
+std::array usb_ports{
+    drivers::usb::UsbCdcPort("ServoCore Protocol"),
+    drivers::usb::UsbCdcPort("ServoCore Debug"),
 };
+auto& [usb_protocol_channel, usb_debug_channel] = usb_ports;
 drivers::usb::UsbDevice usb_device(hw_mappings::K_USB_CONFIG, usb_ports, hw_mappings::K_USB_VBUS_DETECT_PIN);
-auto& usb_protocol_channel = usb_ports[hw_mappings::K_USB_PORT_PROTOCOL];
-auto& usb_debug_channel    = usb_ports[hw_mappings::K_USB_PORT_DEBUG];
 
 // ----------------------------- COMM PROTOCOL --------------------------------
 // The same protocol is served on the field bus UART and on the USB protocol port; both handlers share the
