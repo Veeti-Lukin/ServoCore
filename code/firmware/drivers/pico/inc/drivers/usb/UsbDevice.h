@@ -51,7 +51,8 @@ public:
     /**
      * @param config          Identity, names and power.
      * @param ports           The ports, in interface order. Owned by the caller; must outlive the device.
-     * @param vbus_detect_pin GPIO wired to a VBUS divider, or -1 if the board has none (see isValidVbusDetectPin).
+     * @param vbus_detect_pin GPIO wired to a VBUS divider, or -1 if the board has none. Only GPIO 1, 4, 7, ...
+     *                        can be routed to the controller's VBUS_DETECT input.
      *                        With a pin, the controller itself applies the D+ pull-up only while VBUS is present.
      *                        With -1 VBUS is assumed present and the pull-up is always on: fine for a board powered
      *                        from USB, but a self-powered board needs the pin.

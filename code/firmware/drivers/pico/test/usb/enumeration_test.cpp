@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -241,4 +242,23 @@ TEST(EnumerationWithVbusSense, vbusPinLeavesGatingToTheHardware) {
     device.run();
     host.enumerate();
     EXPECT_TRUE(device.isConfigured());
+}
+
+/// ------------------------------ constructor input checks ------------------------------
+
+TEST(UsbDeviceInputs, onlyControllerReadablePinsCanSenseVbus) {
+    Ports ports{UsbCdcPort("Protocol"), UsbCdcPort("Debug")};
+    for (int pin : {-1, 1, 4, 7, 22, 25, 28}) EXPECT_NO_THROW(UsbDevice(K_CONFIG, ports, pin)) << "GPIO " << pin;
+    for (int pin : {0, 2, 3, 24, 26, -2}) EXPECT_THROW(UsbDevice(K_CONFIG, ports, pin), std::logic_error) << "GPIO " << pin;
+}
+
+TEST(UsbDeviceInputs, powerIsLimited) {
+    Ports      ports{UsbCdcPort("Protocol"), UsbCdcPort("Debug")};
+    const auto make = [&ports](bool self_powered, uint16_t max_power_ma) {
+        UsbDevice({.vendor_id = 1, .product_id = 1, .self_powered = self_powered, .max_power_ma = max_power_ma}, ports);
+    };
+    EXPECT_NO_THROW(make(true, 100));
+    EXPECT_THROW(make(true, 102), std::logic_error);
+    EXPECT_NO_THROW(make(false, 500));
+    EXPECT_THROW(make(false, 502), std::logic_error);
 }

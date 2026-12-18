@@ -36,6 +36,14 @@ constexpr uint32_t K_EP0_OUT_STATUS_BIT = bufferStatusBit(0, false);
 
 uint8_t* dpramBase() { return reinterpret_cast<uint8_t*>(usb_dpram); }
 
+/// Only every third GPIO (1, 4, 7, ...) can be routed to the controller's VBUS_DETECT input. -1: no VBUS sense.
+bool isValidVbusDetectPin(int pin) { return pin == -1 || (pin >= 0 && pin % 3 == 1); }
+
+/// A device may draw at most 500 mA from VBUS, and at most 100 mA when it has its own supply.
+bool isValidPowerConfig(const DeviceConfig& config) {
+    return config.max_power_ma <= (config.self_powered ? 100 : 500);
+}
+
 }  // namespace
 
 /// ------------------------------ Construction / lifecycle ------------------------------
@@ -46,7 +54,7 @@ UsbDevice::UsbDevice(const DeviceConfig& config, std::span<UsbCdcPort> ports, in
       vbus_detect_pin_(vbus_detect_pin) {
     ASSERT_WITH_MESSAGE(!ports_.empty() && ports_.size() <= K_MAX_CDC_PORTS, "UsbDevice supports 1..4 CDC ports");
     ASSERT_WITH_MESSAGE(isValidVbusDetectPin(vbus_detect_pin_), "VBUS sense must be on GPIO 1, 4, 7, ... or -1");
-    ASSERT_WITH_MESSAGE(isValidConfig(config_), "USB power configuration cannot be described to a host");
+    ASSERT_WITH_MESSAGE(isValidPowerConfig(config_), "max_power_ma must be at most 500, or 100 when self-powered");
 
     device_descriptor_               = makeDeviceDescriptor(config_);
     configuration_descriptor_length_ = writeConfigurationDescriptor(config_, ports_.size(), configuration_descriptor_);
