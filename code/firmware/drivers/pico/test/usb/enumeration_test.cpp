@@ -25,7 +25,6 @@ constexpr DeviceConfig K_CONFIG{
     .product_id               = 0x000A,
     .pretty_manufacturer_name = "Veeti Lukin",
     .pretty_product_name      = K_LONG_PRODUCT,
-    .pretty_port_names        = {"Protocol", "Debug"},
 };
 
 using Ports = std::array<UsbCdcPort, 2>;
@@ -48,7 +47,7 @@ protected:
         delete host;
         delete device;
     }
-    Ports      ports;
+    Ports      ports{UsbCdcPort("Protocol"), UsbCdcPort("Debug")};
     UsbDevice* device = nullptr;
     FakeHost*  host   = nullptr;
 };
@@ -209,7 +208,7 @@ TEST_F(Enumeration, suspendAndResumeAreTracked) {
 TEST(EnumerationWithVbusSense, vbusPinLeavesGatingToTheHardware) {
     fake_hardware::reset();
     constexpr int K_VBUS_PIN = 22;
-    Ports         ports;
+    Ports         ports{UsbCdcPort("Protocol"), UsbCdcPort("Debug")};
     UsbDevice     device(K_CONFIG, ports, K_VBUS_PIN);
 
     usb_hw->sie_status = 0;  // no VBUS at the controller's input

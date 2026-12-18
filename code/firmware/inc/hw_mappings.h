@@ -36,7 +36,6 @@ constexpr drivers::usb::DeviceConfig K_USB_CONFIG{
     .product_id               = 0x000A,
     .pretty_manufacturer_name = "Veeti Lukin",
     .pretty_product_name      = "ServoCore",
-    .pretty_port_names        = {"ServoCore Protocol", "ServoCore Debug"},  // in UsbPort order
     .self_powered             = true,  // MCU runs from the motor supply through the buck, not from VBUS
     .max_power_ma             = 100,
 };

@@ -52,7 +52,7 @@ protected:
         return all;
     }
 
-    std::array<UsbCdcPort, 2>                                  ports;
+    std::array<UsbCdcPort, 2> ports{UsbCdcPort("Protocol"), UsbCdcPort("Debug")};
     UsbDevice*                                                 device = nullptr;
     FakeHost*                                                  host   = nullptr;
     drivers::interfaces::BufferedSerialCommunicationInterface* port0  = nullptr;

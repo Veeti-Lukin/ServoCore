@@ -42,10 +42,6 @@ constexpr bool isValidVbusDetectPin(int pin) { return pin == -1 || (pin >= 0 && 
 
 /// ------------------------------ Device identity and power ------------------------------
 
-/// Endpoint numbers 1..15 exist; each port takes two of them, so at most 7 ports. 4 is plenty and keeps the
-/// configuration descriptor buffer small.
-constexpr size_t K_MAX_CDC_PORTS = 4;
-
 /** @brief What the device tells the host about itself. */
 struct DeviceConfig {
     /// The host recognises the device by these two numbers.
@@ -54,8 +50,6 @@ struct DeviceConfig {
     /// Names shown to people, e.g. in a device list. They must outlive the device; string literals do.
     const char* pretty_manufacturer_name = nullptr;
     const char* pretty_product_name = nullptr;
-    /// One name per port, in port order.
-    std::array<const char*, K_MAX_CDC_PORTS> pretty_port_names = {};
     /// Powered from the board's own supply rather than from VBUS.
     bool self_powered = true;
     /// Current drawn from VBUS, reported to the host in 2 mA units. Keep at 100 or below for a self-powered device.
@@ -68,6 +62,10 @@ constexpr bool isValidConfig(const DeviceConfig& config) {
 }
 
 /// ------------------------------ The per-port layout ------------------------------
+
+/// Endpoint numbers 1..15 exist; each port takes two of them, so at most 7 ports. 4 is plenty and keeps the
+/// configuration descriptor buffer small.
+constexpr size_t K_MAX_CDC_PORTS = 4;
 
 /// String descriptor indices. 0 is the language table; port names follow the three device strings.
 constexpr uint8_t K_STRING_INDEX_MANUFACTURER = 1;

@@ -55,7 +55,7 @@ UsbDevice::UsbDevice(const DeviceConfig& config, std::span<UsbCdcPort> ports, in
     strings_[K_STRING_INDEX_PRODUCT]      = config_.pretty_product_name;
     strings_[K_STRING_INDEX_SERIAL]       = unique_serial_;  // filled in by init()
     for (size_t i = 0; i < ports_.size(); i++) {
-        strings_[portNameString(i)] = config_.pretty_port_names[i];
+        strings_[portNameString(i)] = ports_[i].pretty_name_;
         ports_[i].attach(*this);
     }
 }

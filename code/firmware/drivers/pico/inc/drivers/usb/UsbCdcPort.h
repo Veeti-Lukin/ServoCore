@@ -47,7 +47,9 @@ public:
     /// hold up the main loop for long.
     static constexpr uint32_t K_TX_TIMEOUT_US = 5000;
 
-    UsbCdcPort()                             = default;
+    /** @param pretty_name Name shown to people for this port. Must outlive the port; a string literal does. */
+    explicit UsbCdcPort(const char* pretty_name) : pretty_name_(pretty_name) {}
+
     UsbCdcPort(const UsbCdcPort&)            = delete;
     UsbCdcPort& operator=(const UsbCdcPort&) = delete;
 
@@ -105,9 +107,10 @@ private:
     /** @brief Empty both rings. Call with the interrupt masked. */
     void                 clearBuffers();
 
-    UsbDevice* device_ = nullptr;
-    Endpoint   data_out_;  // host -> device
-    Endpoint   data_in_;   // device -> host
+    const char* pretty_name_;
+    UsbDevice*  device_ = nullptr;
+    Endpoint    data_out_;  // host -> device
+    Endpoint    data_in_;   // device -> host
 
     volatile utils::RingBuffer<K_BUFFER_SIZE> tx_ring_buffer_;
     volatile utils::RingBuffer<K_BUFFER_SIZE> rx_ring_buffer_;

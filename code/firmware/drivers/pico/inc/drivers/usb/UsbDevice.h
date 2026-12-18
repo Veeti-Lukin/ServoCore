@@ -35,7 +35,8 @@ struct UsbStats {
  *
  * Usage:
  * @code
- *   std::array<drivers::usb::UsbCdcPort, 2> usb_ports;     // [0] protocol, [1] debug
+ *   std::array<drivers::usb::UsbCdcPort, 2> usb_ports{drivers::usb::UsbCdcPort("ServoCore Protocol"),
+ *                                                     drivers::usb::UsbCdcPort("ServoCore Debug")};
  *   drivers::usb::UsbDevice usb_device(K_USB_CONFIG, usb_ports);
  *   // install usb_device.handleInterrupt() on UsbDevice::K_NVIC_INTERRUPT_NUMBER, then usb_device.init()
  *   // in the main loop: usb_device.run()
