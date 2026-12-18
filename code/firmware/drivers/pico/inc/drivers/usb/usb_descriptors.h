@@ -47,13 +47,11 @@ struct DeviceConfig {
     uint16_t vendor_id;
     uint16_t product_id;
     /// Powered from the board's own supply rather than from VBUS.
-    bool self_powered             = true;
+    bool self_powered            = true;
     /// Current drawn from VBUS, reported to the host in 2 mA units. Keep at 100 or below for a self-powered device.
-    uint16_t max_power_ma         = 100;
-    /// Reboot into the ROM bootloader when a host sets 1200 baud and then drops DTR (the Arduino convention).
-    bool bootloader_touch_enabled = true;
+    uint16_t max_power_ma        = 100;
     /// How long transmit may wait for space in a full TX ring while the host is connected, before dropping.
-    uint32_t tx_block_timeout_us  = 5000;
+    uint32_t tx_block_timeout_us = 5000;
 };
 
 /** @brief Whether the config can be described to a host. Use in a static_assert next to the config. */

@@ -242,23 +242,3 @@ TEST_F(CdcPort, busResetForgetsBufferedDataAndConnectionState) {
     EXPECT_TRUE(FakeHost::outArmed(K_PORT0_OUT)) << "re-armed after re-enumeration";
     EXPECT_FALSE(FakeHost::inArmed(K_PORT0_IN)) << "old queued byte must not be sent to the new session";
 }
-
-TEST_F(CdcPort, bootloaderTouchRebootsOnTwelveHundredBaudThenDtrDrop) {
-    host->openPort(K_PORT0_CONTROL_INTERFACE, 115200);
-    host->setControlLineState(K_PORT0_CONTROL_INTERFACE, false);  // DTR drop at 115200: nothing happens
-    host->setLineCoding(K_PORT0_CONTROL_INTERFACE, 1200);
-    host->setControlLineState(K_PORT0_CONTROL_INTERFACE, true);
-    EXPECT_THROW(host->setControlLineState(K_PORT0_CONTROL_INTERFACE, false), fake_hardware::BootloaderRequested);
-}
-
-TEST(CdcPortBootloaderTouchDisabled, twelveHundredBaudIsIgnoredWhenDisabled) {
-    constexpr DeviceConfig K_NO_TOUCH{.vendor_id = 1, .product_id = 1, .bootloader_touch_enabled = false};
-    fake_hardware::reset();
-    std::array<UsbCdcPort, 1> ports;
-    UsbDevice                 device(K_NO_TOUCH, {.manufacturer = "M", .product = "P", .port_names = {"A"}}, ports);
-    device.init();
-    FakeHost host(device);
-    host.enumerate();
-    host.openPort(0, 1200);
-    EXPECT_NO_THROW(host.setControlLineState(0, false));
-}

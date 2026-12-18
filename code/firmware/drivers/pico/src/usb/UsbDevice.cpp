@@ -6,7 +6,6 @@
 #include <hardware/resets.h>
 #include <hardware/structs/usb.h>
 #include <hardware/structs/usb_dpram.h>
-#include <pico/bootrom.h>
 #include <pico/unique_id.h>
 
 #include <cstring>
@@ -207,8 +206,6 @@ void UsbDevice::startIn(Endpoint& endpoint, std::span<const uint8_t> data) {
     endpoint.busy                 = true;
     writeBufferControl(endpoint.buffer_control, value);
 }
-
-void UsbDevice::rebootToBootloader() { reset_usb_boot(0, 0); }
 
 /// ------------------------------ Interrupt handling ------------------------------
 

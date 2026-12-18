@@ -105,7 +105,7 @@ constexpr uint16_t K_CONTROL_LINE_RTS              = 0x0002;
 /** @brief Line coding as exchanged with SET_LINE_CODING / GET_LINE_CODING.
  *
  * On a virtual serial port none of this affects the transfer; it is stored so the host can read back what it
- * configured, and so the 1200-baud "touch" that requests a reboot into the bootloader can be recognised.
+ * configured.
  */
 struct __attribute__((packed)) LineCoding {
     uint32_t baud_rate;
@@ -114,9 +114,6 @@ struct __attribute__((packed)) LineCoding {
     uint8_t  data_bits;  // 5, 6, 7, 8 or 16
 };
 static_assert(sizeof(LineCoding) == 7, "LineCoding must be exactly 7 bytes");
-
-/// The baud rate a host sets, then drops DTR, to ask the device to reboot into its bootloader.
-constexpr uint32_t K_BOOTLOADER_TOUCH_BAUD_RATE = 1200;
 
 }  // namespace cdc
 

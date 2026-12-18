@@ -102,8 +102,6 @@ private:
     static void armOut(Endpoint& endpoint);
     /** @brief Hand one packet (at most 64 bytes) to the controller to send. */
     static void startIn(Endpoint& endpoint, std::span<const uint8_t> data);
-    /** @brief Reboot into the ROM USB bootloader. Does not return. */
-    [[noreturn]] static void rebootToBootloader();
 
     /// Stage of the current endpoint-0 control transfer.
     enum class ControlStage : uint8_t {

@@ -176,19 +176,10 @@ bool UsbCdcPort::onControlOut(const SetupPacket& setup, std::span<const uint8_t>
             }
             return true;
 
-        case cdc::K_REQUEST_SET_CONTROL_LINE_STATE: {
-            const bool previous_dtr = dtr_;
-            dtr_                    = (setup.value & cdc::K_CONTROL_LINE_DTR) != 0;
-            rts_                    = (setup.value & cdc::K_CONTROL_LINE_RTS) != 0;
-
-            // Bootloader "touch": a host that set 1200 baud and then drops DTR is asking us to reboot into the
-            // ROM bootloader so it can flash new firmware without anyone pressing BOOTSEL.
-            if (previous_dtr && !dtr_ && device_->config_.bootloader_touch_enabled &&
-                line_coding_.baud_rate == cdc::K_BOOTLOADER_TOUCH_BAUD_RATE) {
-                UsbDevice::rebootToBootloader();
-            }
+        case cdc::K_REQUEST_SET_CONTROL_LINE_STATE:
+            dtr_ = (setup.value & cdc::K_CONTROL_LINE_DTR) != 0;
+            rts_ = (setup.value & cdc::K_CONTROL_LINE_RTS) != 0;
             return true;
-        }
 
         case cdc::K_REQUEST_SEND_BREAK:
             return true;  // accepted, nothing to do on a virtual port

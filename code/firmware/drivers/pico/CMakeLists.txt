@@ -48,7 +48,6 @@ target_link_libraries(drivers_pico PRIVATE
         hardware_irq
         hardware_gpio
         hardware_timer
-        pico_bootrom
         pico_unique_id
         hardware_sync
 )

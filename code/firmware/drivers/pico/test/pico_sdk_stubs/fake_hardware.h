@@ -1,15 +1,9 @@
 #ifndef FAKEHARDWARE_H
 #define FAKEHARDWARE_H
-// HOST TEST STUB: state and controls for the simulated RP2 USB controller, GPIO, clock and ROM.
+// HOST TEST STUB: state and controls for the simulated RP2 USB controller, GPIO and clock.
 #include <cstdint>
-#include <stdexcept>
 
 namespace fake_hardware {
-
-/** Thrown by the stubbed reset_usb_boot() so a test can observe the reboot request without exiting. */
-struct BootloaderRequested : std::runtime_error {
-    BootloaderRequested() : std::runtime_error("reset_usb_boot") {}
-};
 
 void reset();                                 // zero all fake peripherals
 void setGpioInput(unsigned pin, bool level);  // drive a GPIO the driver reads

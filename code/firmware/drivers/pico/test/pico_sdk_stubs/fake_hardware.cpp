@@ -9,7 +9,6 @@
 #include "hardware/sync.h"
 #include "hardware/structs/usb.h"
 #include "hardware/structs/usb_dpram.h"
-#include "pico/bootrom.h"
 #include "pico/time.h"
 #include "pico/unique_id.h"
 
@@ -86,9 +85,6 @@ void pico_get_unique_board_id_string(char* id_out, uint len) {
     strncpy(id_out, K_ID, len);
     if (len) id_out[len - 1] = '\0';
 }
-
-// ---- bootrom.h ----
-void reset_usb_boot(uint32_t, uint32_t) { throw fake_hardware::BootloaderRequested(); }
 
 // ---- time.h ----
 uint32_t time_us_32(void) {
