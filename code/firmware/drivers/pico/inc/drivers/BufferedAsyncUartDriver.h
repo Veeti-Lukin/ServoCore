@@ -318,9 +318,12 @@ void BufferedAsyncUartDriver<tx_buffer_size, rx_buffer_size>::handleTxInterrupt(
 
 template <size_t tx_buffer_size, size_t rx_buffer_size>
 void BufferedAsyncUartDriver<tx_buffer_size, rx_buffer_size>::handleRxInterrupt() {
-    if (rx_ring_buffer_->isFull()) return;
+    // The byte must be read even when there is no room for it. Reading is what clears the interrupt, so leaving the
+    // byte in the data register would re-enter the ISR forever and the main loop could never empty the buffer
+    const uint8_t byte = uart_getc(uart_instance_);
 
-    rx_ring_buffer_->push(uart_getc(uart_instance_));
+    // If the buffer is full the push does nothing and the byte is dropped
+    rx_ring_buffer_->push(byte);
 }
 
 template <size_t tx_buffer_size, size_t rx_buffer_size>
