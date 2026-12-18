@@ -50,12 +50,7 @@ class UsbDevice {
 public:
     static constexpr unsigned int K_NVIC_INTERRUPT_NUMBER = USBCTRL_IRQ;
 
-    /**
-     * @brief Human-readable strings shown by the host.
-     *
-     * There is no serial number here: it is always the chip's unique ID, so every board reports a different one
-     * and a host can tell several boards apart (and keep each one's COM port number).
-     */
+    /** @brief Human-readable strings shown by the host. */
     struct Strings {
         const char* manufacturer;
         const char* product;

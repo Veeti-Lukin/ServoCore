@@ -71,7 +71,8 @@ UsbDevice::VbusSense UsbDevice::vbusSenseModeForPin(int pin) {
 }
 
 void UsbDevice::init() {
-    // Serial number: the chip's unique ID, so every board reports a different one.
+    // Serial number: the chip's unique ID, so every board reports a different one and a host can tell several
+    // boards apart (and keep each one's COM port number).
     pico_get_unique_board_id_string(unique_serial_, sizeof(unique_serial_));
 
     configureVbusSense();
