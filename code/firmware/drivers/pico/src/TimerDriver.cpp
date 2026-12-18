@@ -21,14 +21,14 @@ TimerDriver::TimerDriver(timer_hw_t* timer_instance, TimerAlarmChannel alarm_cha
 void TimerDriver::configureInMicroseconds(uint32_t period) { timer_period_us_ = period; }
 
 void TimerDriver::configureInMilliseconds(uint32_t period) {
-    [[maybe_unused]] uint64_t p = period * 1'000;
+    [[maybe_unused]] uint64_t p = static_cast<uint64_t>(period) * 1'000;
     ASSERT_WITH_MESSAGE(p < std::numeric_limits<uint32_t>::max(), "Too long period");
 
     configureInMicroseconds(period * 1'000);
 }
 
 void TimerDriver::configureInSeconds(uint32_t period) {
-    [[maybe_unused]] uint64_t p = period * 1'000;
+    [[maybe_unused]] uint64_t p = static_cast<uint64_t>(period) * 1'000;
     ASSERT_WITH_MESSAGE(p < std::numeric_limits<uint32_t>::max(), "Too long period");
 
     configureInMilliseconds(period * 1'000);
