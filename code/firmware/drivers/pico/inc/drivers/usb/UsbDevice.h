@@ -36,10 +36,7 @@ struct UsbStats {
  * Usage:
  * @code
  *   std::array<drivers::usb::UsbCdcPort, 2> usb_ports;     // [0] protocol, [1] debug
- *   drivers::usb::UsbDevice usb_device(K_USB_CONFIG,
- *                                      {.manufacturer = "Veeti Lukin", .product = "ServoCore",
- *                                       .port_names = {"ServoCore Protocol", "ServoCore Debug"}},
- *                                      usb_ports);
+ *   drivers::usb::UsbDevice usb_device(K_USB_CONFIG, usb_ports);
  *   // install usb_device.handleInterrupt() on UsbDevice::K_NVIC_INTERRUPT_NUMBER, then usb_device.init()
  *   // in the main loop: usb_device.run()
  * @endcode
@@ -50,25 +47,15 @@ class UsbDevice {
 public:
     static constexpr unsigned int K_NVIC_INTERRUPT_NUMBER = USBCTRL_IRQ;
 
-    /** @brief Human-readable strings shown by the host. */
-    struct Strings {
-        const char* manufacturer;
-        const char* product;
-        /// One name per port, in port order.
-        std::array<const char*, K_MAX_CDC_PORTS> port_names = {};
-    };
-
     /**
-     * @param config          VID/PID, power and behaviour.
-     * @param strings         Device and port names.
+     * @param config          Identity, names and power.
      * @param ports           The ports, in interface order. Owned by the caller; must outlive the device.
      * @param vbus_detect_pin GPIO wired to a VBUS divider, or -1 if the board has none (see isValidVbusDetectPin).
      *                        With a pin, the controller itself applies the D+ pull-up only while VBUS is present.
      *                        With -1 VBUS is assumed present and the pull-up is always on: fine for a board powered
      *                        from USB, but a self-powered board needs the pin.
      */
-    UsbDevice(const DeviceConfig& config, const Strings& strings, std::span<UsbCdcPort> ports,
-              int vbus_detect_pin = -1);
+    UsbDevice(const DeviceConfig& config, std::span<UsbCdcPort> ports, int vbus_detect_pin = -1);
 
     UsbDevice(const UsbDevice&)            = delete;
     UsbDevice& operator=(const UsbDevice&) = delete;

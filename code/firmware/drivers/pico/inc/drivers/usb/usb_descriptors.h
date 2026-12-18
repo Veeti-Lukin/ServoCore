@@ -40,18 +40,26 @@ constexpr uint16_t K_ENDPOINT_BUFFER_SIZE      = 64;
  */
 constexpr bool isValidVbusDetectPin(int pin) { return pin == -1 || (pin >= 0 && pin % 3 == 1); }
 
-/// ------------------------------ Board facts ------------------------------
+/// ------------------------------ Device identity and power ------------------------------
 
-/** @brief Board-level facts baked into the descriptors. */
+/// Endpoint numbers 1..15 exist; each port takes two of them, so at most 7 ports. 4 is plenty and keeps the
+/// configuration descriptor buffer small.
+constexpr size_t K_MAX_CDC_PORTS = 4;
+
+/** @brief What the device tells the host about itself. */
 struct DeviceConfig {
+    /// The host recognises the device by these two numbers.
     uint16_t vendor_id;
     uint16_t product_id;
+    /// Names shown to people, e.g. in a device list. They must outlive the device; string literals do.
+    const char* pretty_manufacturer_name = nullptr;
+    const char* pretty_product_name = nullptr;
+    /// One name per port, in port order.
+    std::array<const char*, K_MAX_CDC_PORTS> pretty_port_names = {};
     /// Powered from the board's own supply rather than from VBUS.
-    bool self_powered            = true;
+    bool self_powered = true;
     /// Current drawn from VBUS, reported to the host in 2 mA units. Keep at 100 or below for a self-powered device.
-    uint16_t max_power_ma        = 100;
-    /// How long transmit may wait for space in a full TX ring while the host is connected, before dropping.
-    uint32_t tx_block_timeout_us = 5000;
+    uint16_t max_power_ma = 100;
 };
 
 /** @brief Whether the config can be described to a host. Use in a static_assert next to the config. */
@@ -60,10 +68,6 @@ constexpr bool isValidConfig(const DeviceConfig& config) {
 }
 
 /// ------------------------------ The per-port layout ------------------------------
-
-/// Endpoint numbers 1..15 exist; each port takes two of them, so at most 7 ports. 4 is plenty and keeps the
-/// configuration descriptor buffer small.
-constexpr size_t K_MAX_CDC_PORTS = 4;
 
 /// String descriptor indices. 0 is the language table; port names follow the three device strings.
 constexpr uint8_t K_STRING_INDEX_MANUFACTURER = 1;

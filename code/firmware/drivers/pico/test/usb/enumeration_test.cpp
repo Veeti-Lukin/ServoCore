@@ -17,12 +17,18 @@ using namespace drivers::usb;
 
 namespace {
 
-constexpr DeviceConfig K_CONFIG{.vendor_id = 0x2E8A, .product_id = 0x000A};
 // Exactly 31 characters: its string descriptor is 2 + 62 = 64 bytes, one full packet, which forces a ZLP.
 constexpr const char* K_LONG_PRODUCT = "0123456789012345678901234567890";
 
-using Ports                          = std::array<UsbCdcPort, 2>;
-const UsbDevice::Strings K_STRINGS   = {.manufacturer = "M", .product = "P", .port_names = {"A", "B"}};
+constexpr DeviceConfig K_CONFIG{
+    .vendor_id                = 0x2E8A,
+    .product_id               = 0x000A,
+    .pretty_manufacturer_name = "Veeti Lukin",
+    .pretty_product_name      = K_LONG_PRODUCT,
+    .pretty_port_names        = {"Protocol", "Debug"},
+};
+
+using Ports = std::array<UsbCdcPort, 2>;
 
 std::string utf16leToAscii(const std::vector<uint8_t>& descriptor) {
     std::string out;
@@ -34,9 +40,7 @@ class Enumeration : public ::testing::Test {
 protected:
     void SetUp() override {
         fake_hardware::reset();
-        device = new UsbDevice(
-            K_CONFIG, {.manufacturer = "Veeti Lukin", .product = K_LONG_PRODUCT, .port_names = {"Protocol", "Debug"}},
-            ports);
+        device = new UsbDevice(K_CONFIG, ports);
         device->init();
         host = new FakeHost(*device);
     }
@@ -206,7 +210,7 @@ TEST(EnumerationWithVbusSense, vbusPinLeavesGatingToTheHardware) {
     fake_hardware::reset();
     constexpr int K_VBUS_PIN = 22;
     Ports         ports;
-    UsbDevice     device(K_CONFIG, K_STRINGS, ports, K_VBUS_PIN);
+    UsbDevice     device(K_CONFIG, ports, K_VBUS_PIN);
 
     usb_hw->sie_status = 0;  // no VBUS at the controller's input
     device.init();

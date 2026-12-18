@@ -40,8 +40,7 @@ uint8_t* dpramBase() { return reinterpret_cast<uint8_t*>(usb_dpram); }
 
 /// ------------------------------ Construction / lifecycle ------------------------------
 
-UsbDevice::UsbDevice(const DeviceConfig& config, const Strings& strings, std::span<UsbCdcPort> ports,
-                     int vbus_detect_pin)
+UsbDevice::UsbDevice(const DeviceConfig& config, std::span<UsbCdcPort> ports, int vbus_detect_pin)
     : config_(config),
       ports_(ports),
       vbus_detect_pin_(vbus_detect_pin) {
@@ -52,11 +51,11 @@ UsbDevice::UsbDevice(const DeviceConfig& config, const Strings& strings, std::sp
     device_descriptor_               = makeDeviceDescriptor(config_);
     configuration_descriptor_length_ = writeConfigurationDescriptor(config_, ports_.size(), configuration_descriptor_);
 
-    strings_[K_STRING_INDEX_MANUFACTURER] = strings.manufacturer;
-    strings_[K_STRING_INDEX_PRODUCT]      = strings.product;
+    strings_[K_STRING_INDEX_MANUFACTURER] = config_.pretty_manufacturer_name;
+    strings_[K_STRING_INDEX_PRODUCT]      = config_.pretty_product_name;
     strings_[K_STRING_INDEX_SERIAL]       = unique_serial_;  // filled in by init()
     for (size_t i = 0; i < ports_.size(); i++) {
-        strings_[portNameString(i)] = strings.port_names[i];
+        strings_[portNameString(i)] = config_.pretty_port_names[i];
         ports_[i].attach(*this);
     }
 }

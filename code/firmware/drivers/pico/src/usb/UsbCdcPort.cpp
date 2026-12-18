@@ -33,7 +33,7 @@ bool UsbCdcPort::enqueueTx(uint8_t byte) {
 
     // Give the host a bounded amount of time to take a packet, letting the interrupt run in between attempts.
     const uint32_t started_at = time_us_32();
-    while (isConnected() && (time_us_32() - started_at) < device_->config_.tx_block_timeout_us) {
+    while (isConnected() && (time_us_32() - started_at) < K_TX_TIMEOUT_US) {
         InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
         if (tx_ring_buffer_.push(byte)) {
             return true;
@@ -65,7 +65,7 @@ void UsbCdcPort::transmitBytes(std::span<uint8_t> bytes) {
 
 void UsbCdcPort::flushTx() {
     const uint32_t started_at = time_us_32();
-    while (isConnected() && (time_us_32() - started_at) < device_->config_.tx_block_timeout_us) {
+    while (isConnected() && (time_us_32() - started_at) < K_TX_TIMEOUT_US) {
         InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
         if (tx_ring_buffer_.isEmpty() && !data_in_.busy) {
             return;

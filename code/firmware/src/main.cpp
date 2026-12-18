@@ -66,11 +66,7 @@ parameter_system::ParameterDatabase    parameter_database({parameter_buffer});
 
 // --------------------------------- USB ---------------------------------
 std::array<drivers::usb::UsbCdcPort, hw_mappings::K_USB_PORT_COUNT> usb_ports;
-drivers::usb::UsbDevice usb_device(hw_mappings::K_USB_CONFIG,
-                                   {.manufacturer = "Veeti Lukin",
-                                    .product      = "ServoCore",
-                                    .port_names   = {"ServoCore Protocol", "ServoCore Debug"}},
-                                   usb_ports, hw_mappings::K_USB_VBUS_DETECT_PIN);
+drivers::usb::UsbDevice usb_device(hw_mappings::K_USB_CONFIG, usb_ports, hw_mappings::K_USB_VBUS_DETECT_PIN);
 auto& usb_protocol_channel = usb_ports[hw_mappings::K_USB_PORT_PROTOCOL];
 auto& usb_debug_channel    = usb_ports[hw_mappings::K_USB_PORT_DEBUG];
 

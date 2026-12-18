@@ -32,7 +32,7 @@ struct Endpoint {
  * Differences from the UART driver that follow from USB being host-driven:
  *  - Transmit never blocks indefinitely. While the host is not connected (see isConnected()) bytes are dropped
  *    and counted; while it is connected but the TX ring is full, transmit waits at most
- *    DeviceConfig::tx_block_timeout_us before dropping.
+ *    K_TX_TIMEOUT_US before dropping.
  *  - Reception is flow controlled: the data OUT endpoint is only armed while the RX ring has room for a whole
  *    packet, so the host is NAKed rather than data being lost.
  *
@@ -43,6 +43,9 @@ public:
     /// Size of each ring buffer (holds one byte less). Must exceed one packet for receive flow control to work.
     static constexpr size_t K_BUFFER_SIZE = 256;
     static_assert(K_BUFFER_SIZE > K_FULL_SPEED_MAX_PACKET_SIZE + 1, "RX ring must hold at least one full packet");
+    /// How long transmit waits for space in a full TX ring before dropping. Short, so a stuck host program cannot
+    /// hold up the main loop for long.
+    static constexpr uint32_t K_TX_TIMEOUT_US = 5000;
 
     UsbCdcPort()                             = default;
     UsbCdcPort(const UsbCdcPort&)            = delete;
@@ -64,7 +67,7 @@ public:
     /**
      * @brief Wait until everything queued has been handed to the host, or until the host stops taking data.
      *
-     * Bounded by tx_block_timeout_us; returns early if the host disconnects.
+     * Bounded by K_TX_TIMEOUT_US; returns early if the host disconnects.
      */
     void flushTx();
 

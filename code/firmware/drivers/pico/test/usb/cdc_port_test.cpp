@@ -16,7 +16,7 @@ using namespace drivers::usb;
 
 namespace {
 
-constexpr DeviceConfig K_CONFIG{.vendor_id = 0x2E8A, .product_id = 0x000A, .tx_block_timeout_us = 5000};
+constexpr DeviceConfig K_CONFIG{.vendor_id = 0x2E8A, .product_id = 0x000A};
 // Port 0 and 1 data endpoints and control interfaces, from the fixed layout in usb_descriptors.h.
 constexpr uint8_t K_PORT0_OUT = dataEndpoint(0), K_PORT0_IN = dataEndpoint(0);
 constexpr uint8_t K_PORT1_OUT = dataEndpoint(1), K_PORT1_IN = dataEndpoint(1);
@@ -29,8 +29,7 @@ class CdcPort : public ::testing::Test {
 protected:
     void SetUp() override {
         fake_hardware::reset();
-        device = new UsbDevice(K_CONFIG, {.manufacturer = "M", .product = "P", .port_names = {"Protocol", "Debug"}},
-                               ports);
+        device = new UsbDevice(K_CONFIG, ports);
         device->init();
         host = new FakeHost(*device);
         host->enumerate();
@@ -163,7 +162,7 @@ TEST_F(CdcPort, transmitWaitsBoundedTimeWhenRingIsFullThenDrops) {
     ASSERT_EQ(device->getStats().tx_drops, 0u) << "endpoint + ring must absorb 64 + 255 bytes";
 
     // The next byte cannot fit. With the fake clock advancing 1 us per read, the wait must give up after
-    // tx_block_timeout_us and count a drop rather than hang.
+    // K_TX_TIMEOUT_US and count a drop rather than hang.
     fake_hardware::setClockAutoAdvanceUs(1);
     port0->transmitByte('b');
     EXPECT_EQ(device->getStats().tx_drops, 1u);
