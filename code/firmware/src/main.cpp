@@ -164,7 +164,7 @@ void initSWLibs() {
     registerProtocolCommandHandlers(usb_protocol_handler);
 }
 
-[[noreturn]] int main() {
+int main() {
     initHW();  // TODO can sw libs be initialized first? At least assert lib should be but uart should be initialized
                // for that
     initSWLibs();

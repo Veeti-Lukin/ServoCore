@@ -53,7 +53,7 @@ public:
 
     void run();
 
-    [[nodiscard]] const CommunicationStatistics& getCommunicationStatistics() const;
+    [[nodiscard]] const SlaveCommunicationStatistics& getCommunicationStatistics() const;
 
 private:
     uint8_t tx_buffer_[ResponsePacket::K_PACKET_MAX_SIZE]              = {};
@@ -67,7 +67,7 @@ private:
     size_t expected_packet_size_ = RequestPacket::K_PACKET_MAX_SIZE;
 
     drivers::interfaces::BufferedSerialCommunicationInterface& communication_interface_;
-    CommunicationStatistics                                    communication_statistics_;
+    SlaveCommunicationStatistics                               communication_statistics_;
     uint8_t                                                    device_id_;
 
     drivers::interfaces::ClockInterface& timeout_clock_;

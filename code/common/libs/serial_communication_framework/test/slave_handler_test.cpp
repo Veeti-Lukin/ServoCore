@@ -129,10 +129,10 @@ TEST(SlaveHandlerReceiveState, twoHandlersInterleavedDoNotDisturbEachOther) {
     EXPECT_EQ(link_a.transmitted[0], static_cast<uint8_t>(ResponseCode::ok));
     EXPECT_EQ(link_b.transmitted[0], static_cast<uint8_t>(ResponseCode::ok));
 
-    EXPECT_EQ(handler_a.getCommunicationStatistics().valid_packets_received, 1u);
-    EXPECT_EQ(handler_b.getCommunicationStatistics().valid_packets_received, 1u);
-    EXPECT_EQ(handler_a.getCommunicationStatistics().corrupted_packets_received, 0u);
-    EXPECT_EQ(handler_b.getCommunicationStatistics().corrupted_packets_received, 0u);
+    EXPECT_EQ(handler_a.getCommunicationStatistics().requests_for_this_device.valid, 1u);
+    EXPECT_EQ(handler_b.getCommunicationStatistics().requests_for_this_device.valid, 1u);
+    EXPECT_EQ(handler_a.getCommunicationStatistics().all_requests.corrupted, 0u);
+    EXPECT_EQ(handler_b.getCommunicationStatistics().all_requests.corrupted, 0u);
 }
 
 // The links are driven at different rates here, so the two handlers sit at different offsets inside their
@@ -181,10 +181,10 @@ TEST(SlaveHandlerReceiveState, repeatedRequestsStayFramed) {
 
     pumpInterleaved(handler_a, handler_b, K_REQUESTS * RequestPacket::K_PACKET_MIN_SIZE + 16);
 
-    EXPECT_EQ(handler_a.getCommunicationStatistics().valid_packets_received, K_REQUESTS);
-    EXPECT_EQ(handler_b.getCommunicationStatistics().valid_packets_received, K_REQUESTS);
-    EXPECT_EQ(handler_a.getCommunicationStatistics().corrupted_packets_received, 0u);
-    EXPECT_EQ(handler_b.getCommunicationStatistics().corrupted_packets_received, 0u);
+    EXPECT_EQ(handler_a.getCommunicationStatistics().requests_for_this_device.valid, K_REQUESTS);
+    EXPECT_EQ(handler_b.getCommunicationStatistics().requests_for_this_device.valid, K_REQUESTS);
+    EXPECT_EQ(handler_a.getCommunicationStatistics().all_requests.corrupted, 0u);
+    EXPECT_EQ(handler_b.getCommunicationStatistics().all_requests.corrupted, 0u);
     EXPECT_EQ(link_a.transmitted.size(), K_REQUESTS * 4u);
     EXPECT_EQ(link_b.transmitted.size(), K_REQUESTS * 4u);
 }

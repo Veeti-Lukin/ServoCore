@@ -22,6 +22,9 @@ add_library(drivers_pico
         src/usb/UsbDevice.cpp
         inc/drivers/usb/UsbCdcPort.h
         src/usb/UsbCdcPort.cpp
+
+        inc/drivers/InterruptGuard.h
+        src/InterruptGuard.cpp
 )
 
 set_target_properties(drivers_pico PROPERTIES LINKER_LANGUAGE CXX)
@@ -47,6 +50,7 @@ target_link_libraries(drivers_pico PRIVATE
         hardware_timer
         pico_bootrom
         pico_unique_id
+        hardware_sync
 )
 
 target_link_libraries(drivers_pico PUBLIC drivers_interfaces)
