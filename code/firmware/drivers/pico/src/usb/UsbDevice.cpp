@@ -45,9 +45,9 @@ UsbDevice::UsbDevice(const DeviceConfig& config, const Strings& strings, std::sp
                      int vbus_detect_pin)
     : config_(config),
       ports_(ports),
-      vbus_detect_pin_(vbus_detect_pin),
-      vbus_sense_(vbusSenseModeForPin(vbus_detect_pin)) {
+      vbus_detect_pin_(vbus_detect_pin) {
     ASSERT_WITH_MESSAGE(!ports_.empty() && ports_.size() <= K_MAX_CDC_PORTS, "UsbDevice supports 1..4 CDC ports");
+    ASSERT_WITH_MESSAGE(isValidVbusDetectPin(vbus_detect_pin_), "VBUS sense must be on GPIO 1, 4, 7, ... or -1");
     ASSERT_WITH_MESSAGE(isValidConfig(config_), "USB power configuration cannot be described to a host");
 
     device_descriptor_               = makeDeviceDescriptor(config_);
@@ -62,41 +62,23 @@ UsbDevice::UsbDevice(const DeviceConfig& config, const Strings& strings, std::sp
     }
 }
 
-UsbDevice::VbusSense UsbDevice::vbusSenseModeForPin(int pin) {
-    if (pin < 0) {
-        return VbusSense::none;
-    }
-    // The controller's VBUS_DETECT input is selectable on every third GPIO (see IO_BANK0 FUNCSEL tables).
-    return (pin % 3 == 1) ? VbusSense::controller_pin : VbusSense::polled_gpio;
-}
-
 void UsbDevice::init() {
     // Serial number: the chip's unique ID, so every board reports a different one and a host can tell several
     // boards apart (and keep each one's COM port number).
     pico_get_unique_board_id_string(unique_serial_, sizeof(unique_serial_));
 
-    configureVbusSense();
+    if (hasVbusPin()) {
+        // Hand the pin to the controller's VBUS_DETECT input; the pull-down makes an unpopulated divider read
+        // "no VBUS".
+        gpio_set_function(static_cast<uint>(vbus_detect_pin_), GPIO_FUNC_USB);
+        gpio_pull_down(static_cast<uint>(vbus_detect_pin_));
+    }
     resetController();
     programEndpoints();
 
-    switch (vbus_sense_) {
-        case VbusSense::none:
-            // Nothing to sense: connect unconditionally.
-            stats_.vbus_present = true;
-            connect();
-            break;
-        case VbusSense::controller_pin:
-            // The pull-up is requested now and the controller applies it only while its VBUS_DETECT input is high.
-            stats_.vbus_present = (usb_hw->sie_status & USB_SIE_STATUS_VBUS_DETECTED_BITS) != 0;
-            connect();
-            break;
-        case VbusSense::polled_gpio:
-            stats_.vbus_present = gpio_get(static_cast<uint>(vbus_detect_pin_));
-            if (stats_.vbus_present) {
-                connect();
-            }
-            break;
-    }
+    // Ask for the pull-up now. With a VBUS pin the controller applies it only while VBUS is present.
+    stats_.vbus_present = !hasVbusPin() || (usb_hw->sie_status & USB_SIE_STATUS_VBUS_DETECTED_BITS) != 0;
+    connect();
 }
 
 void UsbDevice::deInit() {
@@ -106,16 +88,9 @@ void UsbDevice::deInit() {
 }
 
 void UsbDevice::run() {
-    switch (vbus_sense_) {
-        case VbusSense::none:
-            return;
-        case VbusSense::controller_pin:
-            // Status only: the controller has already applied or released the pull-up itself.
-            onVbusChanged((usb_hw->sie_status & USB_SIE_STATUS_VBUS_DETECTED_BITS) != 0);
-            return;
-        case VbusSense::polled_gpio:
-            onVbusChanged(gpio_get(static_cast<uint>(vbus_detect_pin_)));
-            return;
+    if (hasVbusPin()) {
+        // Status only: the controller has already applied or released the pull-up itself.
+        onVbusChanged((usb_hw->sie_status & USB_SIE_STATUS_VBUS_DETECTED_BITS) != 0);
     }
 }
 
@@ -124,13 +99,7 @@ void UsbDevice::onVbusChanged(bool present) {
         return;
     }
     stats_.vbus_present = present;
-    if (vbus_sense_ == VbusSense::polled_gpio) {
-        if (present) {
-            connect();
-        } else {
-            disconnect();
-        }
-    } else if (!present) {
+    if (!present) {
         // Cable pulled: the controller dropped the pull-up; drop the address and the session on our side too.
         usb_hw->dev_addr_ctrl = 0;
         resetTransferState();
@@ -147,9 +116,8 @@ void UsbDevice::resetController() {
 
     // Route the controller to the on-chip PHY, under software connect control.
     usb_hw->muxing = USB_USB_MUXING_TO_PHY_BITS | USB_USB_MUXING_SOFTCON_BITS;
-    // VBUS detect: from the muxed pin when the board has one the controller can read; otherwise forced on, and in
-    // the polled mode the pull-up is gated by run() instead.
-    if (vbus_sense_ == VbusSense::controller_pin) {
+    // VBUS detect: from the pin when the board has one; otherwise forced to "present".
+    if (hasVbusPin()) {
         usb_hw->pwr = 0;
     } else {
         usb_hw->pwr = USB_USB_PWR_VBUS_DETECT_BITS | USB_USB_PWR_VBUS_DETECT_OVERRIDE_EN_BITS;
@@ -162,23 +130,6 @@ void UsbDevice::resetController() {
                         USB_INTS_DEV_SUSPEND_BITS | USB_INTS_DEV_RESUME_FROM_HOST_BITS;
 
     resetTransferState();
-}
-
-void UsbDevice::configureVbusSense() {
-    switch (vbus_sense_) {
-        case VbusSense::none:
-            break;
-        case VbusSense::controller_pin:
-            // Hand the pin to the USB controller; keep a pull-down so an unpopulated divider reads "no VBUS".
-            gpio_set_function(static_cast<uint>(vbus_detect_pin_), GPIO_FUNC_USB);
-            gpio_pull_down(static_cast<uint>(vbus_detect_pin_));
-            break;
-        case VbusSense::polled_gpio:
-            gpio_init(static_cast<uint>(vbus_detect_pin_));
-            gpio_set_dir(static_cast<uint>(vbus_detect_pin_), false);
-            gpio_pull_down(static_cast<uint>(vbus_detect_pin_));
-            break;
-    }
 }
 
 // Each port has three endpoints, numbered and placed by usb_descriptors.h. The notification endpoint is described

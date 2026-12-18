@@ -33,6 +33,13 @@ constexpr uint16_t K_DPRAM_FIRST_BUFFER_OFFSET = 0x180;
 /// Every non-control endpoint gets one single-buffered 64-byte packet buffer.
 constexpr uint16_t K_ENDPOINT_BUFFER_SIZE      = 64;
 
+/**
+ * @brief Whether a GPIO can carry VBUS sense, or is -1 for "the board has none".
+ *
+ * Only every third GPIO (1, 4, 7, ...) can be routed to the controller's VBUS_DETECT input.
+ */
+constexpr bool isValidVbusDetectPin(int pin) { return pin == -1 || (pin >= 0 && pin % 3 == 1); }
+
 /// ------------------------------ Board facts ------------------------------
 
 /** @brief Board-level facts baked into the descriptors. */

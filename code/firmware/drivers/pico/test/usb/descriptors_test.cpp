@@ -70,6 +70,12 @@ TEST(UsbLayout, portBuffersAreConsecutiveSlotsAfterTheControllerArea) {
     EXPECT_EQ(bufferOffset(1, PortBuffer::notification), 0x180 + 192);
 }
 
+TEST(UsbLayout, onlyControllerReadablePinsCanSenseVbus) {
+    EXPECT_TRUE(isValidVbusDetectPin(-1)) << "no VBUS sense";
+    for (int pin : {1, 4, 7, 22, 25, 28}) EXPECT_TRUE(isValidVbusDetectPin(pin)) << "GPIO " << pin;
+    for (int pin : {0, 2, 3, 24, 26, -2}) EXPECT_FALSE(isValidVbusDetectPin(pin)) << "GPIO " << pin;
+}
+
 TEST(UsbLayout, powerConfigIsChecked) {
     EXPECT_TRUE(isValidConfig(K_CONFIG));
     EXPECT_FALSE(isValidConfig({.vendor_id = 1, .product_id = 1, .self_powered = true, .max_power_ma = 200}));

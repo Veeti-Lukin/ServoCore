@@ -38,9 +38,10 @@ constexpr drivers::usb::DeviceConfig K_USB_CONFIG{
 static_assert(drivers::usb::isValidConfig(K_USB_CONFIG));
 
 // GPIO wired to the USB-C VBUS divider, or -1 when the board has none. The Pico W routes VBUS sense to its
-// wireless chip, so there is nothing to read on the dev board. On the ServoCore board use one of GPIO 1, 4, 7,
-// ... 28 so the controller gates the D+ pull-up itself (see drivers::usb::UsbDevice::VbusSense).
+// wireless chip, so there is nothing to read on the dev board. The ServoCore board is self-powered and needs one:
+// it must be one of GPIO 1, 4, 7, ... 28, the pins the USB controller can read itself.
 constexpr int K_USB_VBUS_DETECT_PIN = -1;
+static_assert(drivers::usb::isValidVbusDetectPin(K_USB_VBUS_DETECT_PIN));
 
 // The USB serial ports this board presents, in interface order (port i uses interfaces 2i and 2i+1).
 enum UsbPort : uint8_t { K_USB_PORT_PROTOCOL = 0, K_USB_PORT_DEBUG = 1, K_USB_PORT_COUNT };

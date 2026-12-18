@@ -59,27 +59,13 @@ public:
     };
 
     /**
-     * @brief How the device learns whether a host's VBUS is present. Chosen from the pin number in the constructor.
-     *
-     * A self-powered device must only present its D+ pull-up while VBUS is present (USB 2.0 §7.1.5), otherwise
-     * it back-feeds an unpowered host and never notices a pulled cable.
-     */
-    enum class VbusSense : uint8_t {
-        /// No VBUS sense on the board: the controller is told VBUS is always present and the pull-up is always on.
-        none,
-        /// The pin is one the controller can read directly (GPIO 1, 4, 7, ... 28: number = 1 mod 3). The pin is
-        /// muxed to the controller's VBUS_DETECT input and the controller applies the pull-up only while VBUS is
-        /// present, without any software involved. run() only mirrors the status bit into state and stats.
-        controller_pin,
-        /// Any other GPIO: read from run(), which enables and disables the pull-up accordingly.
-        polled_gpio,
-    };
-
-    /**
      * @param config          VID/PID, power and behaviour.
      * @param strings         Device and port names.
      * @param ports           The ports, in interface order. Owned by the caller; must outlive the device.
-     * @param vbus_detect_pin GPIO wired to a VBUS divider, or -1 if the board has no VBUS sense.
+     * @param vbus_detect_pin GPIO wired to a VBUS divider, or -1 if the board has none (see isValidVbusDetectPin).
+     *                        With a pin, the controller itself applies the D+ pull-up only while VBUS is present.
+     *                        With -1 VBUS is assumed present and the pull-up is always on: fine for a board powered
+     *                        from USB, but a self-powered board needs the pin.
      */
     UsbDevice(const DeviceConfig& config, const Strings& strings, std::span<UsbCdcPort> ports,
               int vbus_detect_pin = -1);
@@ -96,7 +82,6 @@ public:
     /** @brief Handle a USB controller interrupt. Install on K_NVIC_INTERRUPT_NUMBER. */
     void handleInterrupt();
 
-    [[nodiscard]] VbusSense       getVbusSenseMode() const { return vbus_sense_; }
     [[nodiscard]] bool            isConfigured() const { return stats_.configured; }
     [[nodiscard]] bool            isSuspended() const { return stats_.suspended; }
     [[nodiscard]] bool            isVbusPresent() const { return stats_.vbus_present; }
@@ -142,13 +127,21 @@ private:
     };
 
     // Hardware.
-    static VbusSense vbusSenseModeForPin(int pin);
-    void             resetController();
-    void             programEndpoints();
-    void             configureVbusSense();
-    void             onVbusChanged(bool present);
-    void             connect();
-    void             disconnect();
+    void resetController();
+    void programEndpoints();
+    void onVbusChanged(bool present);
+    [[nodiscard]] bool hasVbusPin() const { return vbus_detect_pin_ >= 0; }
+
+    // A device tells the host "I'm plugged in" with a pull-up resistor from D+ to 3.3 V: the host sees D+ rise
+    // and starts enumeration. The board has its own supply, so it may be running with no host on the cable;
+    // the USB spec allows the pull-up only while VBUS (the host's 5 V) is present. With a VBUS pin the
+    // controller enforces that in hardware: connect() only asks for the pull-up, and it is applied while VBUS is
+    // there.
+
+    /** @brief Switch the D+ pull-up on: the host sees the device appear and starts enumerating it. */
+    void connect();
+    /** @brief Switch the D+ pull-up off: the host sees the device unplugged. Also forgets address and state. */
+    void disconnect();
     static void      writeBufferControl(volatile uint32_t* buffer_control, uint32_t value);
 
     // Endpoint 0.
@@ -175,7 +168,6 @@ private:
     DeviceConfig          config_;
     std::span<UsbCdcPort> ports_;
     int                   vbus_detect_pin_;
-    VbusSense             vbus_sense_;
     UsbStats              stats_;
     bool                  pullup_enabled_ = false;
 

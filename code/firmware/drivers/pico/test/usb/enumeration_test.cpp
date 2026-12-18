@@ -201,24 +201,8 @@ TEST_F(Enumeration, suspendAndResumeAreTracked) {
     EXPECT_FALSE(device->isSuspended()) << "any SETUP traffic means the host is awake";
 }
 
-TEST(EnumerationWithVbusSense, pinSelectsTheDetectionMode) {
-    fake_hardware::reset();
-    Ports     ports;
-    UsbDevice none(K_CONFIG, K_STRINGS, ports, -1);
-    EXPECT_EQ(none.getVbusSenseMode(), UsbDevice::VbusSense::none);
-    // Every third GPIO from 1 can be muxed to the controller's VBUS_DETECT input.
-    for (int pin : {1, 4, 7, 22, 25, 28}) {
-        UsbDevice d(K_CONFIG, K_STRINGS, ports, pin);
-        EXPECT_EQ(d.getVbusSenseMode(), UsbDevice::VbusSense::controller_pin) << "GPIO " << pin;
-    }
-    for (int pin : {0, 2, 24, 26}) {
-        UsbDevice d(K_CONFIG, K_STRINGS, ports, pin);
-        EXPECT_EQ(d.getVbusSenseMode(), UsbDevice::VbusSense::polled_gpio) << "GPIO " << pin;
-    }
-}
-
 // GPIO 22 (= 1 mod 3): the controller reads VBUS itself and applies the pull-up in hardware.
-TEST(EnumerationWithVbusSense, controllerPinModeLeavesGatingToTheHardware) {
+TEST(EnumerationWithVbusSense, vbusPinLeavesGatingToTheHardware) {
     fake_hardware::reset();
     constexpr int K_VBUS_PIN = 22;
     Ports         ports;
@@ -248,41 +232,10 @@ TEST(EnumerationWithVbusSense, controllerPinModeLeavesGatingToTheHardware) {
     EXPECT_FALSE(device.isConfigured());
     EXPECT_FALSE(ports[0].isConnected());
     EXPECT_EQ(usb_hw->dev_addr_ctrl, 0u);
-    EXPECT_TRUE(usb_hw->sie_ctrl & USB_SIE_CTRL_PULLUP_EN_BITS) << "software must not touch the pull-up in this mode";
+    EXPECT_TRUE(usb_hw->sie_ctrl & USB_SIE_CTRL_PULLUP_EN_BITS) << "software must not touch the pull-up: the controller gates it";
 
     usb_hw->sie_status |= USB_SIE_STATUS_VBUS_DETECTED_BITS;  // plugged in again
     device.run();
     host.enumerate();
     EXPECT_TRUE(device.isConfigured());
-}
-
-// GPIO 24 (the original Pico's VBUS sense pin, = 0 mod 3): read by software, pull-up gated from run().
-TEST(EnumerationWithVbusSense, polledGpioModeGatesPullupFromRun) {
-    fake_hardware::reset();
-    constexpr int K_VBUS_PIN = 24;
-    Ports         ports;
-    UsbDevice     device(K_CONFIG, K_STRINGS, ports, K_VBUS_PIN);
-
-    fake_hardware::setGpioInput(K_VBUS_PIN, false);
-    device.init();
-    EXPECT_EQ(device.getVbusSenseMode(), UsbDevice::VbusSense::polled_gpio);
-    EXPECT_TRUE(usb_hw->pwr & USB_USB_PWR_VBUS_DETECT_OVERRIDE_EN_BITS);
-    EXPECT_TRUE(fake_hardware::gpioIsInput(K_VBUS_PIN));
-    EXPECT_FALSE(usb_hw->sie_ctrl & USB_SIE_CTRL_PULLUP_EN_BITS) << "must not present the pull-up without VBUS";
-    EXPECT_FALSE(device.isVbusPresent());
-
-    FakeHost host(device);
-    fake_hardware::setGpioInput(K_VBUS_PIN, true);
-    device.run();
-    EXPECT_TRUE(usb_hw->sie_ctrl & USB_SIE_CTRL_PULLUP_EN_BITS);
-    EXPECT_TRUE(device.isVbusPresent());
-    host.enumerate();
-    EXPECT_TRUE(device.isConfigured());
-
-    // Cable pulled: pull-up released, configuration dropped, ports told.
-    fake_hardware::setGpioInput(K_VBUS_PIN, false);
-    device.run();
-    EXPECT_FALSE(usb_hw->sie_ctrl & USB_SIE_CTRL_PULLUP_EN_BITS);
-    EXPECT_FALSE(device.isConfigured());
-    EXPECT_FALSE(ports[0].isConnected());
 }
