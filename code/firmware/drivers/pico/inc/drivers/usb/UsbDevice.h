@@ -6,6 +6,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <initializer_list>
 #include <span>
 
 #include "drivers/usb/UsbCdcPort.h"
@@ -35,9 +37,9 @@ struct UsbStats {
  *
  * Usage:
  * @code
- *   std::array<drivers::usb::UsbCdcPort, 2> usb_ports{drivers::usb::UsbCdcPort("ServoCore Protocol"),
- *                                                     drivers::usb::UsbCdcPort("ServoCore Debug")};
- *   drivers::usb::UsbDevice usb_device(K_USB_CONFIG, usb_ports);
+ *   drivers::usb::UsbCdcPort usb_protocol_port("ServoCore Protocol");
+ *   drivers::usb::UsbCdcPort usb_debug_port("ServoCore Debug");
+ *   drivers::usb::UsbDevice  usb_device(K_USB_CONFIG, {usb_protocol_port, usb_debug_port});
  *   // install usb_device.handleInterrupt() on UsbDevice::K_NVIC_INTERRUPT_NUMBER, then usb_device.init()
  *   // in the main loop: usb_device.run()
  * @endcode
@@ -50,14 +52,16 @@ public:
 
     /**
      * @param config          Identity, names and power.
-     * @param ports           The ports, in interface order. Owned by the caller; must outlive the device.
+     * @param ports           The ports, in interface order. Owned by the caller; must outlive the device. Add new
+     *                        ones at the end: a PC remembers COM ports by interface number.
      * @param vbus_detect_pin GPIO wired to a VBUS divider, or -1 if the board has none. Only GPIO 1, 4, 7, ...
      *                        can be routed to the controller's VBUS_DETECT input.
      *                        With a pin, the controller itself applies the D+ pull-up only while VBUS is present.
      *                        With -1 VBUS is assumed present and the pull-up is always on: fine for a board powered
      *                        from USB, but a self-powered board needs the pin.
      */
-    UsbDevice(const DeviceConfig& config, std::span<UsbCdcPort> ports, int vbus_detect_pin = -1);
+    UsbDevice(const DeviceConfig& config, std::initializer_list<std::reference_wrapper<UsbCdcPort>> ports,
+              int vbus_detect_pin = -1);
 
     UsbDevice(const UsbDevice&)            = delete;
     UsbDevice& operator=(const UsbDevice&) = delete;
@@ -140,11 +144,15 @@ private:
     void onBusReset();
     void resetTransferState();
 
-    DeviceConfig          config_;
-    std::span<UsbCdcPort> ports_;
-    int                   vbus_detect_pin_;
-    UsbStats              stats_;
-    bool                  pullup_enabled_ = false;
+    /// The ports in use, in interface order.
+    [[nodiscard]] std::span<UsbCdcPort* const> ports() const { return std::span(ports_).first(num_ports_); }
+
+    DeviceConfig                             config_;
+    std::array<UsbCdcPort*, K_MAX_CDC_PORTS> ports_{};  // the first num_ports_ are set; use ports()
+    size_t                                   num_ports_ = 0;
+    int                                      vbus_detect_pin_;
+    UsbStats                                 stats_;
+    bool                                     pullup_enabled_ = false;
 
     // Descriptors, built once in the constructor.
     std::array<uint8_t, K_DEVICE_DESCRIPTOR_SIZE>            device_descriptor_{};

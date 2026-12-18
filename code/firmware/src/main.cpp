@@ -4,7 +4,6 @@
 #include <hardware/structs/uart.h>
 #include <hardware/uart.h>
 
-#include <array>
 #include <cmath>
 
 #include "assert/assert.h"
@@ -66,28 +65,27 @@ parameter_system::ParameterDatabase    parameter_database({parameter_buffer});
 
 // --------------------------------- USB ---------------------------------
 // Add new ports at the end: the position decides the USB interface numbers, which a PC uses to remember COM ports.
-std::array usb_ports{
-    drivers::usb::UsbCdcPort("ServoCore Protocol"),
-    drivers::usb::UsbCdcPort("ServoCore Debug"),
-};
-auto& [usb_protocol_channel, usb_debug_channel] = usb_ports;
-drivers::usb::UsbDevice usb_device(hw_mappings::K_USB_CONFIG, usb_ports, hw_mappings::K_USB_VBUS_DETECT_PIN);
+drivers::usb::UsbCdcPort usb_protocol_port("ServoCore Protocol");
+drivers::usb::UsbCdcPort usb_debug_port("ServoCore Debug");
+
+drivers::usb::UsbDevice usb_device(hw_mappings::K_USB_CONFIG, {usb_protocol_port, usb_debug_port},
+                                   hw_mappings::K_USB_VBUS_DETECT_PIN);
 
 // ----------------------------- COMM PROTOCOL --------------------------------
 // The same protocol is served on the field bus UART and on the USB protocol port; both handlers share the
 // parameter database.
 serial_communication_framework::SlaveHandler protocol_handler(communication_uart_driver, sys_clock_driver, 0);
-serial_communication_framework::SlaveHandler usb_protocol_handler(usb_protocol_channel, sys_clock_driver, 0);
+serial_communication_framework::SlaveHandler usb_protocol_handler(usb_protocol_port, sys_clock_driver, 0);
 
 // Debug output goes to the USB debug port. The debug UART is kept alongside it until USB is proven on hardware;
 // drop the two UART lines below (and the UART itself) after that.
 void debugPutChar(char c) {
     debug_uart_driver.transmitByte(c);
-    usb_debug_channel.transmitByte(static_cast<uint8_t>(c));
+    usb_debug_port.transmitByte(static_cast<uint8_t>(c));
 }
 void debugFlush() {
     debug_uart_driver.flushTx();
-    usb_debug_channel.flushTx();
+    usb_debug_port.flushTx();
 }
 
 void onAssertionFailed() { status_led_controller.setConstantBaseColor(led_controller::common_colors::K_RED); }

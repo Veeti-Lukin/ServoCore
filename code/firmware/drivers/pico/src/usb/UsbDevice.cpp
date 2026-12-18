@@ -48,24 +48,25 @@ bool isValidPowerConfig(const DeviceConfig& config) {
 
 /// ------------------------------ Construction / lifecycle ------------------------------
 
-UsbDevice::UsbDevice(const DeviceConfig& config, std::span<UsbCdcPort> ports, int vbus_detect_pin)
-    : config_(config),
-      ports_(ports),
-      vbus_detect_pin_(vbus_detect_pin) {
-    ASSERT_WITH_MESSAGE(!ports_.empty() && ports_.size() <= K_MAX_CDC_PORTS, "UsbDevice supports 1..4 CDC ports");
+UsbDevice::UsbDevice(const DeviceConfig& config, std::initializer_list<std::reference_wrapper<UsbCdcPort>> ports,
+                     int vbus_detect_pin)
+    : config_(config), vbus_detect_pin_(vbus_detect_pin) {
+    ASSERT_WITH_MESSAGE(ports.size() > 0 && ports.size() <= K_MAX_CDC_PORTS, "UsbDevice supports 1..4 CDC ports");
     ASSERT_WITH_MESSAGE(isValidVbusDetectPin(vbus_detect_pin_), "VBUS sense must be on GPIO 1, 4, 7, ... or -1");
     ASSERT_WITH_MESSAGE(isValidPowerConfig(config_), "max_power_ma must be at most 500, or 100 when self-powered");
 
+    for (UsbCdcPort& port : ports) {
+        strings_[portNameString(num_ports_)] = port.pretty_name_;
+        port.attach(*this);
+        ports_[num_ports_++] = &port;
+    }
+
     device_descriptor_               = makeDeviceDescriptor(config_);
-    configuration_descriptor_length_ = writeConfigurationDescriptor(config_, ports_.size(), configuration_descriptor_);
+    configuration_descriptor_length_ = writeConfigurationDescriptor(config_, num_ports_, configuration_descriptor_);
 
     strings_[K_STRING_INDEX_MANUFACTURER] = config_.pretty_manufacturer_name;
     strings_[K_STRING_INDEX_PRODUCT]      = config_.pretty_product_name;
     strings_[K_STRING_INDEX_SERIAL]       = unique_serial_;  // filled in by init()
-    for (size_t i = 0; i < ports_.size(); i++) {
-        strings_[portNameString(i)] = ports_[i].pretty_name_;
-        ports_[i].attach(*this);
-    }
 }
 
 void UsbDevice::init() {
@@ -146,8 +147,8 @@ void UsbDevice::programEndpoints() {
                (static_cast<uint32_t>(transfer_type) << K_EP_CTRL_TYPE_LSB) | dpram_offset;
     };
 
-    for (size_t i = 0; i < ports_.size(); i++) {
-        UsbCdcPort&   port         = ports_[i];
+    for (size_t i = 0; i < num_ports_; i++) {
+        UsbCdcPort&   port         = *ports_[i];
         const uint8_t notification = notificationEndpoint(i);
         const uint8_t data         = dataEndpoint(i);
 
@@ -259,8 +260,8 @@ void UsbDevice::handleInterrupt() {
 
 // Only the data endpoints complete transfers: the notification endpoints are never armed.
 void UsbDevice::handleDataEndpoints(uint32_t buffer_status) {
-    for (size_t i = 0; i < ports_.size(); i++) {
-        UsbCdcPort&    port    = ports_[i];
+    for (size_t i = 0; i < num_ports_; i++) {
+        UsbCdcPort&    port    = *ports_[i];
         const uint8_t  number  = dataEndpoint(i);
         const uint32_t in_bit  = bufferStatusBit(number, true);
         const uint32_t out_bit = bufferStatusBit(number, false);
@@ -295,8 +296,8 @@ void UsbDevice::resetTransferState() {
     // packet armed for the old session must never be delivered to the new one.
     usb_dpram->ep_buf_ctrl[0].in  = 0;
     usb_dpram->ep_buf_ctrl[0].out = 0;
-    for (UsbCdcPort& port : ports_) {
-        for (Endpoint* endpoint : {&port.data_out_, &port.data_in_}) {
+    for (UsbCdcPort* port : ports()) {
+        for (Endpoint* endpoint : {&port->data_out_, &port->data_in_}) {
             endpoint->busy                 = false;
             endpoint->next_packet_is_data1 = false;
             if (endpoint->buffer_control != nullptr) {
@@ -304,14 +305,14 @@ void UsbDevice::resetTransferState() {
             }
         }
         if (was_configured) {
-            port.onDisconnected();
+            port->onDisconnected();
         }
     }
 }
 
 UsbCdcPort* UsbDevice::portForInterface(uint16_t setup_index) {
     const uint8_t port = portOfInterface(static_cast<uint8_t>(setup_index & 0xFF));
-    return port < ports_.size() ? &ports_[port] : nullptr;
+    return port < num_ports_ ? ports_[port] : nullptr;
 }
 
 /// ------------------------------ Endpoint 0: control transfers ------------------------------
@@ -350,8 +351,8 @@ void UsbDevice::handleStandardRequest(const SetupPacket& setup) {
         case K_REQUEST_SET_CONFIGURATION:
             stats_.configured = (setup.value != 0);
             if (stats_.configured) {
-                for (UsbCdcPort& port : ports_) {
-                    port.onConfigured();
+                for (UsbCdcPort* port : ports()) {
+                    port->onConfigured();
                 }
             }
             sendControlStatus();
