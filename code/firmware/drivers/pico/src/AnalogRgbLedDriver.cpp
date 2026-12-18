@@ -61,7 +61,7 @@ void AnalogRgbLedDriver::setColorRGB(uint8_t red, uint8_t green, uint8_t blue) {
                             100.0f * brightness_multiplier_;
 
     red_pwm_slice_->setChannelDutyCycle(red_pwm_channel_, red_duty);
-    green_pwm_slice_->setChannelDutyCycle(blue_pwm_channel_, green_duty);
+    green_pwm_slice_->setChannelDutyCycle(green_pwm_channel_, green_duty);
     blue_pwm_slice_->setChannelDutyCycle(blue_pwm_channel_, blue_duty);
 
     current_color_.red   = red;
