@@ -68,7 +68,7 @@ parameter_system::ParameterDatabase    parameter_database({parameter_buffer});
 drivers::usb::UsbCdcPort usb_protocol_port("ServoCore Protocol");
 drivers::usb::UsbCdcPort usb_debug_port("ServoCore Debug");
 
-drivers::usb::UsbDevice usb_device(hw_mappings::K_USB_CONFIG, {usb_protocol_port, usb_debug_port},
+drivers::usb::UsbDevice usb_device(hw_mappings::K_USB_CONFIG, {&usb_protocol_port, &usb_debug_port},
                                    hw_mappings::K_USB_VBUS_DETECT_PIN);
 
 // ----------------------------- COMM PROTOCOL --------------------------------

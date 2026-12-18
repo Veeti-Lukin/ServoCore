@@ -29,7 +29,7 @@ class CdcPort : public ::testing::Test {
 protected:
     void SetUp() override {
         fake_hardware::reset();
-        device = new UsbDevice(K_CONFIG, {ports[0], ports[1]});
+        device = new UsbDevice(K_CONFIG, {&ports[0], &ports[1]});
         device->init();
         host = new FakeHost(*device);
         host->enumerate();

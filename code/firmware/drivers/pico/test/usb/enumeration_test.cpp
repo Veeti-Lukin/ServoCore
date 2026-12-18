@@ -40,7 +40,7 @@ class Enumeration : public ::testing::Test {
 protected:
     void SetUp() override {
         fake_hardware::reset();
-        device = new UsbDevice(K_CONFIG, {ports[0], ports[1]});
+        device = new UsbDevice(K_CONFIG, {&ports[0], &ports[1]});
         device->init();
         host = new FakeHost(*device);
     }
@@ -210,7 +210,7 @@ TEST(EnumerationWithVbusSense, vbusPinLeavesGatingToTheHardware) {
     fake_hardware::reset();
     constexpr int K_VBUS_PIN = 22;
     Ports         ports{UsbCdcPort("Protocol"), UsbCdcPort("Debug")};
-    UsbDevice     device(K_CONFIG, {ports[0], ports[1]}, K_VBUS_PIN);
+    UsbDevice     device(K_CONFIG, {&ports[0], &ports[1]}, K_VBUS_PIN);
 
     usb_hw->sie_status = 0;  // no VBUS at the controller's input
     device.init();
@@ -249,18 +249,23 @@ TEST(EnumerationWithVbusSense, vbusPinLeavesGatingToTheHardware) {
 TEST(UsbDeviceInputs, onlyControllerReadablePinsCanSenseVbus) {
     Ports ports{UsbCdcPort("Protocol"), UsbCdcPort("Debug")};
     for (int pin : {-1, 1, 4, 7, 22, 25, 28}) {
-        EXPECT_NO_THROW(UsbDevice(K_CONFIG, {ports[0], ports[1]}, pin)) << "GPIO " << pin;
+        EXPECT_NO_THROW(UsbDevice(K_CONFIG, {&ports[0], &ports[1]}, pin)) << "GPIO " << pin;
     }
     for (int pin : {0, 2, 3, 24, 26, -2}) {
-        EXPECT_THROW(UsbDevice(K_CONFIG, {ports[0], ports[1]}, pin), std::logic_error) << "GPIO " << pin;
+        EXPECT_THROW(UsbDevice(K_CONFIG, {&ports[0], &ports[1]}, pin), std::logic_error) << "GPIO " << pin;
     }
+}
+
+TEST(UsbDeviceInputs, portsMustNotBeNull) {
+    UsbCdcPort port("Protocol");
+    EXPECT_THROW(UsbDevice(K_CONFIG, {&port, nullptr}), std::logic_error);
 }
 
 TEST(UsbDeviceInputs, powerIsLimited) {
     Ports      ports{UsbCdcPort("Protocol"), UsbCdcPort("Debug")};
     const auto make = [&ports](bool self_powered, uint16_t max_power_ma) {
         UsbDevice({.vendor_id = 1, .product_id = 1, .self_powered = self_powered, .max_power_ma = max_power_ma},
-                  {ports[0], ports[1]});
+                  {&ports[0], &ports[1]});
     };
     EXPECT_NO_THROW(make(true, 100));
     EXPECT_THROW(make(true, 102), std::logic_error);

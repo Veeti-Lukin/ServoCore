@@ -6,7 +6,6 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <initializer_list>
 #include <span>
 
@@ -39,7 +38,7 @@ struct UsbStats {
  * @code
  *   drivers::usb::UsbCdcPort usb_protocol_port("ServoCore Protocol");
  *   drivers::usb::UsbCdcPort usb_debug_port("ServoCore Debug");
- *   drivers::usb::UsbDevice  usb_device(K_USB_CONFIG, {usb_protocol_port, usb_debug_port});
+ *   drivers::usb::UsbDevice  usb_device(K_USB_CONFIG, {&usb_protocol_port, &usb_debug_port});
  *   // install usb_device.handleInterrupt() on UsbDevice::K_NVIC_INTERRUPT_NUMBER, then usb_device.init()
  *   // in the main loop: usb_device.run()
  * @endcode
@@ -60,8 +59,7 @@ public:
      *                        With -1 VBUS is assumed present and the pull-up is always on: fine for a board powered
      *                        from USB, but a self-powered board needs the pin.
      */
-    UsbDevice(const DeviceConfig& config, std::initializer_list<std::reference_wrapper<UsbCdcPort>> ports,
-              int vbus_detect_pin = -1);
+    UsbDevice(const DeviceConfig& config, std::initializer_list<UsbCdcPort*> ports, int vbus_detect_pin = -1);
 
     UsbDevice(const UsbDevice&)            = delete;
     UsbDevice& operator=(const UsbDevice&) = delete;

@@ -48,17 +48,17 @@ bool isValidPowerConfig(const DeviceConfig& config) {
 
 /// ------------------------------ Construction / lifecycle ------------------------------
 
-UsbDevice::UsbDevice(const DeviceConfig& config, std::initializer_list<std::reference_wrapper<UsbCdcPort>> ports,
-                     int vbus_detect_pin)
+UsbDevice::UsbDevice(const DeviceConfig& config, std::initializer_list<UsbCdcPort*> ports, int vbus_detect_pin)
     : config_(config), vbus_detect_pin_(vbus_detect_pin) {
     ASSERT_WITH_MESSAGE(ports.size() > 0 && ports.size() <= K_MAX_CDC_PORTS, "UsbDevice supports 1..4 CDC ports");
     ASSERT_WITH_MESSAGE(isValidVbusDetectPin(vbus_detect_pin_), "VBUS sense must be on GPIO 1, 4, 7, ... or -1");
     ASSERT_WITH_MESSAGE(isValidPowerConfig(config_), "max_power_ma must be at most 500, or 100 when self-powered");
 
-    for (UsbCdcPort& port : ports) {
-        strings_[portNameString(num_ports_)] = port.pretty_name_;
-        port.attach(*this);
-        ports_[num_ports_++] = &port;
+    for (UsbCdcPort* port : ports) {
+        ASSERT_WITH_MESSAGE(port != nullptr, "UsbDevice was given a null port");
+        strings_[portNameString(num_ports_)] = port->pretty_name_;
+        port->attach(*this);
+        ports_[num_ports_++] = port;
     }
 
     device_descriptor_               = makeDeviceDescriptor(config_);
