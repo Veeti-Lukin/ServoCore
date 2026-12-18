@@ -29,11 +29,10 @@ constexpr auto K_PERIODIC_LED_TIMER_ALARM_CHANNEL   = drivers::TimerAlarmChannel
 // TODO: TEMPORARY identity. This is the Pico SDK's own CDC VID/PID so every host already knows the device while
 // the real ones are pending. Replace with ServoCore's VID/PID before anything leaves the bench.
 constexpr drivers::usb::DeviceConfig K_USB_CONFIG{
-    .vendor_id          = 0x2E8A,
-    .product_id         = 0x000A,
-    .device_version_bcd = 0x0100,
-    .self_powered       = true,  // MCU runs from the motor supply through the buck, not from VBUS
-    .max_power_ma       = 100,
+    .vendor_id    = 0x2E8A,
+    .product_id   = 0x000A,
+    .self_powered = true,  // MCU runs from the motor supply through the buck, not from VBUS
+    .max_power_ma = 100,
 };
 static_assert(drivers::usb::isValidConfig(K_USB_CONFIG));
 

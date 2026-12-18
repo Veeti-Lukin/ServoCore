@@ -13,7 +13,7 @@ using namespace drivers::usb;
 
 namespace {
 
-constexpr DeviceConfig K_CONFIG{.vendor_id = 0x1234, .product_id = 0x5678, .device_version_bcd = 0x0102};
+constexpr DeviceConfig K_CONFIG{.vendor_id = 0x1234, .product_id = 0x5678};
 
 std::vector<uint8_t> configurationDescriptor(const DeviceConfig& config, size_t num_ports) {
     std::array<uint8_t, K_MAX_CONFIGURATION_DESCRIPTOR_SIZE> buffer{};
@@ -92,8 +92,8 @@ TEST(UsbDescriptors, deviceDescriptorCarriesConfig) {
     EXPECT_EQ(d[9], 0x12);  // idVendor
     EXPECT_EQ(d[10], 0x78);
     EXPECT_EQ(d[11], 0x56);  // idProduct
-    EXPECT_EQ(d[12], 0x02);
-    EXPECT_EQ(d[13], 0x01);  // bcdDevice
+    EXPECT_EQ(d[12], K_DEVICE_VERSION_BCD & 0xFF);
+    EXPECT_EQ(d[13], K_DEVICE_VERSION_BCD >> 8);  // bcdDevice
     EXPECT_EQ(d[4], 0xEF);
     EXPECT_EQ(d[5], 0x02);
     EXPECT_EQ(d[6], 0x01);  // IAD composite

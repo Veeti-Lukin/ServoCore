@@ -46,7 +46,6 @@ constexpr bool isValidVbusDetectPin(int pin) { return pin == -1 || (pin >= 0 && 
 struct DeviceConfig {
     uint16_t vendor_id;
     uint16_t product_id;
-    uint16_t device_version_bcd   = 0x0100;
     /// Powered from the board's own supply rather than from VBUS.
     bool self_powered             = true;
     /// Current drawn from VBUS, reported to the host in 2 mA units. Keep at 100 or below for a self-powered device.
@@ -105,6 +104,9 @@ constexpr size_t K_CDC_PORT_DESCRIPTOR_SIZE        = 66;
 constexpr size_t K_MAX_CONFIGURATION_DESCRIPTOR_SIZE =
     K_CONFIGURATION_HEADER_SIZE + K_MAX_CDC_PORTS * K_CDC_PORT_DESCRIPTOR_SIZE;
 
+/// Device version (bcdDevice) shown to the host. In BCD the hex digits read as decimal: 0x0100 is 1.00.
+constexpr uint16_t K_DEVICE_VERSION_BCD = 0x0100;
+
 constexpr std::array<uint8_t, K_DEVICE_DESCRIPTOR_SIZE> makeDeviceDescriptor(const DeviceConfig& config) {
     return {
         K_DEVICE_DESCRIPTOR_SIZE,  // bLength
@@ -119,8 +121,8 @@ constexpr std::array<uint8_t, K_DEVICE_DESCRIPTOR_SIZE> makeDeviceDescriptor(con
         static_cast<uint8_t>(config.vendor_id >> 8),
         static_cast<uint8_t>(config.product_id & 0xFF),
         static_cast<uint8_t>(config.product_id >> 8),
-        static_cast<uint8_t>(config.device_version_bcd & 0xFF),
-        static_cast<uint8_t>(config.device_version_bcd >> 8),
+        static_cast<uint8_t>(K_DEVICE_VERSION_BCD & 0xFF),
+        static_cast<uint8_t>(K_DEVICE_VERSION_BCD >> 8),
         K_STRING_INDEX_MANUFACTURER,
         K_STRING_INDEX_PRODUCT,
         K_STRING_INDEX_SERIAL,
