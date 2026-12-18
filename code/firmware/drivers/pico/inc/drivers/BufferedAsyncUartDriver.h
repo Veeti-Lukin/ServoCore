@@ -195,7 +195,7 @@ void BufferedAsyncUartDriver<tx_buffer_size, rx_buffer_size>::configure(uint32_t
     target_baud_rate_ = baud_rate;
     output_baud_rate_ = uart_set_baudrate(uart_instance_, target_baud_rate_);
 
-    constructor_format_config_(data_bits, stop_bits, parity);
+    constructor_format_config_ = {data_bits, stop_bits, parity};
     uart_set_format(uart_instance_, (unsigned int)data_bits, (unsigned int)stop_bits, (uart_parity_t)parity);
 }
 
