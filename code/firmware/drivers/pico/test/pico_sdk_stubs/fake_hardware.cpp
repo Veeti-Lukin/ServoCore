@@ -6,6 +6,7 @@
 #include "hardware/gpio.h"
 #include "hardware/irq.h"
 #include "hardware/resets.h"
+#include "hardware/sync.h"
 #include "hardware/structs/usb.h"
 #include "hardware/structs/usb_dpram.h"
 #include "pico/bootrom.h"
@@ -63,6 +64,10 @@ usb_stub_reg& usb_stub_reg::operator=(uint32_t v) {
 void irq_set_exclusive_handler(unsigned, irq_handler_t h) { g_irq_handler = h; }
 void irq_set_enabled(unsigned, bool enabled) { g_irq_enabled = enabled; }
 bool irq_is_enabled(unsigned) { return g_irq_enabled; }
+
+// ---- sync.h ----
+uint32_t save_and_disable_interrupts() { return 0; }
+void     enable_interrupts() {}
 
 // ---- resets.h ----
 void reset_block_mask(uint32_t) {}

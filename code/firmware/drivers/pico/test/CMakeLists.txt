@@ -10,6 +10,7 @@ add_executable(usb_driver_tests
         # Driver under test, compiled unchanged
         ${PICO_DRIVERS_DIR}/src/usb/UsbDevice.cpp
         ${PICO_DRIVERS_DIR}/src/usb/UsbCdcPort.cpp
+        ${PICO_DRIVERS_DIR}/src/InterruptGuard.cpp
 
         # Simulated hardware
         pico_sdk_stubs/fake_hardware.cpp

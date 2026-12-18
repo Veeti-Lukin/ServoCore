@@ -44,7 +44,7 @@ struct UsbStats {
  *   // in the main loop: usb_device.run()
  * @endcode
  *
- * Interrupt model: anything touched from both the interrupt and the main loop is protected with InterruptGuard.
+ * Interrupt model: anything touched from both the interrupt and the main loop is protected with drivers::InterruptGuard.
  */
 class UsbDevice {
 public:
@@ -93,18 +93,6 @@ public:
     [[nodiscard]] std::span<const uint8_t> getConfigurationDescriptor() const {
         return std::span<const uint8_t>(configuration_descriptor_.data(), configuration_descriptor_length_);
     }
-
-    /** @brief Masks the USB interrupt for its lifetime. */
-    class InterruptGuard {
-    public:
-        InterruptGuard();
-        ~InterruptGuard();
-        InterruptGuard(const InterruptGuard&)            = delete;
-        InterruptGuard& operator=(const InterruptGuard&) = delete;
-
-    private:
-        bool was_enabled_;
-    };
 
 private:
     friend class UsbCdcPort;

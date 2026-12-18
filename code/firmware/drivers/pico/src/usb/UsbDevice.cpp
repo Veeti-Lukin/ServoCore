@@ -184,18 +184,6 @@ void UsbDevice::writeBufferControl(volatile uint32_t* buffer_control, uint32_t v
 
 /// ------------------------------ Services for the ports ------------------------------
 
-UsbDevice::InterruptGuard::InterruptGuard() : was_enabled_(irq_is_enabled(K_NVIC_INTERRUPT_NUMBER)) {
-    if (was_enabled_) {
-        irq_set_enabled(K_NVIC_INTERRUPT_NUMBER, false);
-    }
-}
-
-UsbDevice::InterruptGuard::~InterruptGuard() {
-    if (was_enabled_) {
-        irq_set_enabled(K_NVIC_INTERRUPT_NUMBER, true);
-    }
-}
-
 void UsbDevice::armOut(Endpoint& endpoint) {
     uint32_t value = K_FULL_SPEED_MAX_PACKET_SIZE | USB_BUF_CTRL_AVAIL;
     if (endpoint.next_packet_is_data1) {

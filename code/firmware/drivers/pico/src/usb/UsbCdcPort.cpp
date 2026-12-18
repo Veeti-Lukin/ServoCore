@@ -5,6 +5,7 @@
 #include <array>
 #include <cstring>
 
+#include "drivers/InterruptGuard.h"
 #include "drivers/usb/UsbDevice.h"
 
 namespace drivers::usb {
@@ -23,7 +24,7 @@ bool UsbCdcPort::enqueueTx(uint8_t byte) {
         return false;
     }
     {
-        UsbDevice::InterruptGuard guard;
+        InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
         if (tx_ring_buffer_.push(byte)) {
             return true;
         }
@@ -33,7 +34,7 @@ bool UsbCdcPort::enqueueTx(uint8_t byte) {
     // Give the host a bounded amount of time to take a packet, letting the interrupt run in between attempts.
     const uint32_t started_at = time_us_32();
     while (isConnected() && (time_us_32() - started_at) < device_->config_.tx_block_timeout_us) {
-        UsbDevice::InterruptGuard guard;
+        InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
         if (tx_ring_buffer_.push(byte)) {
             return true;
         }
@@ -44,7 +45,7 @@ bool UsbCdcPort::enqueueTx(uint8_t byte) {
 
 void UsbCdcPort::transmitByte(uint8_t byte) {
     if (enqueueTx(byte)) {
-        UsbDevice::InterruptGuard guard;
+        InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
         pumpTx();
     }
 }
@@ -58,14 +59,14 @@ void UsbCdcPort::transmitBytes(std::span<uint8_t> bytes) {
             break;
         }
     }
-    UsbDevice::InterruptGuard guard;
+    InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
     pumpTx();
 }
 
 void UsbCdcPort::flushTx() {
     const uint32_t started_at = time_us_32();
     while (isConnected() && (time_us_32() - started_at) < device_->config_.tx_block_timeout_us) {
-        UsbDevice::InterruptGuard guard;
+        InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
         if (tx_ring_buffer_.isEmpty() && !data_in_.busy) {
             return;
         }
@@ -92,20 +93,20 @@ void UsbCdcPort::onDataInComplete() {
 /// ------------------------------ Host -> device ------------------------------
 
 size_t UsbCdcPort::getReceivedBytesAvailableAmount() {
-    UsbDevice::InterruptGuard guard;
+    InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
     return rx_ring_buffer_.bytesAvailable();
 }
 
 uint8_t UsbCdcPort::readReceivedByte() {
-    UsbDevice::InterruptGuard guard;
-    const uint8_t             byte = rx_ring_buffer_.pop();
+    InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
+    const uint8_t  byte = rx_ring_buffer_.pop();
     armRxIfRoom();
     return byte;
 }
 
 size_t UsbCdcPort::readReceivedBytes(std::span<uint8_t> bytes) {
-    UsbDevice::InterruptGuard guard;
-    size_t                    count = 0;
+    InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
+    size_t         count = 0;
     while (count < bytes.size() && !rx_ring_buffer_.isEmpty()) {
         bytes[count++] = rx_ring_buffer_.pop();
     }
@@ -137,14 +138,14 @@ void UsbCdcPort::armRxIfRoom() {
 /// ------------------------------ Lifecycle ------------------------------
 
 void UsbCdcPort::onConfigured() {
-    UsbDevice::InterruptGuard guard;
+    InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
     configured_ = true;
     clearBuffers();
     armRxIfRoom();
 }
 
 void UsbCdcPort::onDisconnected() {
-    UsbDevice::InterruptGuard guard;
+    InterruptGuard guard(UsbDevice::K_NVIC_INTERRUPT_NUMBER);
     configured_ = false;
     dtr_        = false;
     rts_        = false;
