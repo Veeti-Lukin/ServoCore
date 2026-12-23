@@ -70,10 +70,10 @@ Builds the firmware for the ServoCore [device](#terminology). The firmware itsel
 The Pico SDK also builds picotool for your [host](#terminology) during the build, using the first host compiler on
 `PATH`, which is why a host compiler is needed too.
 
-| Component                                  | Version                                                                    | Where to get it                                                                        |
-|--------------------------------------------|----------------------------------------------------------------------------|----------------------------------------------------------------------------------------|
-| Firmware compiler                          | Any `arm-none-eabi` compiler supporting C++26 static reflections (GCC 16+) | [Arm GNU Toolchain](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) |
-| [Host](#terminology) compiler for picotool | Any recent C/C++ compiler, on `PATH`                                       | Depends on your host                                                                   |
+| Component                                  | Version                                                                                             | Where to get it                                                            |
+|--------------------------------------------|-----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|
+| Firmware compiler                          | Any `arm-none-eabi` compiler supporting C++26 static reflections (GCC 16+), tested with `16.2.rel1` | [Arm GNU Toolchain](https://gitlab.arm.com/tooling/gnu-toolchains-for-arm) |
+| [Host](#terminology) compiler for picotool | Any recent C/C++ compiler, on `PATH`                                                                | Depends on your host                                                       |
 
 On Windows, the host compiler's `bin` must come before any other folder on `PATH` that ships an older
 `libstdc++-6.dll` (Qt's `bin`, for example), or the SDK-built picotool crashes.
@@ -95,7 +95,7 @@ picotool.
 |-------------------|----------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|
 | Host GCC 16+      | [winlibs.com](https://winlibs.com/)                                                    | The **UCRT runtime, POSIX threads, SEH** build (`x86_64-ucrt-posix-seh`). A zip - extract it and add `mingw64/bin` to `PATH`, see below |
 | Qt 6.10           | [Qt online installer](https://www.qt.io/download-open-source)                          | `mingw_64` kit                                                                                                                          |
-| Arm GNU Toolchain | [developer.arm.com](https://developer.arm.com/downloads/-/arm-gnu-toolchain-downloads) | A GCC 16+ build.                                                                                                                        |
+| Arm GNU Toolchain | [gitlab.arm.com](https://gitlab.arm.com/tooling/gnu-toolchains-for-arm)                | A GCC 16+ build, tested with `16.2.rel1`. Pick the `mingw-w64-x86_64-arm-none-eabi` package                                             |
 
 Optional components:
 
@@ -149,7 +149,8 @@ cmake --build build_fw
 ```
 
 To point it at a specific ARM toolchain, add `-DPICO_TOOLCHAIN_PATH=<Arm GNU Toolchain root>` -
-the same way `CMAKE_PREFIX_PATH` picks a Qt.
+the same way `CMAKE_PREFIX_PATH` picks a Qt. Changing it later needs a fresh build directory: an existing one keeps
+using the compiler it found first, without a warning.
 
 **Tests:**
 
@@ -216,7 +217,7 @@ Embedded GDB Server*):
 | Target remote args | `localhost:2331`                                                                           |
 | GDB Server         | path to `JLinkGDBServerCL.exe` (e.g. `C:\Program Files\SEGGER\JLink\JLinkGDBServerCL.exe`) |
 | GDB Server args    | `-if SWD -device RP2040_M0_0`                                                              |
-| GDB                | path to `arm-none-eabi-gdb.exe` from the Arm GNU Toolchain                                 |
+| Debugger           | `Bundled GDB`, or `arm-none-eabi-gdb.exe` from the Arm GNU Toolchain                       |
 
 Running this configuration will flash and attach the debugger via J-Link.
 
