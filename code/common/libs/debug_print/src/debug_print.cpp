@@ -13,7 +13,7 @@ void connectPutCharAndFlushFunctions(PutCharFunctionPointerType put_char_functio
 
 void disconnectPutCharFunction() { put_char_function_pointer = nullptr; }
 
-void disconnectFlushFunction() { put_char_function_pointer = nullptr; }
+void disconnectFlushFunction() { flush_function_pointer = nullptr; }
 
 PutCharFunctionPointerType getPutCharFunction() { return put_char_function_pointer; }
 
