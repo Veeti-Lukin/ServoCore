@@ -16,6 +16,11 @@ add_library(drivers_pico
         inc/drivers/SysClockDriver.h
         src/SysClockDriver.cpp
 
+        inc/drivers/usb/DeviceConfig.h
+        inc/drivers/usb/internal/usb_protocol.h
+        inc/drivers/usb/internal/usb_descriptors.h
+        src/usb/usb_descriptors.cpp
+
         inc/drivers/InterruptGuard.h
         src/InterruptGuard.cpp
 )
