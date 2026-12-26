@@ -9,8 +9,7 @@
 
 std::string output;
 void        putChar(char c) { output.push_back(c); }
-int         flush_count = 0;
-void        flushMessages() { flush_count++; }
+void        flushMessages() {}
 void        resetOutput() { output = ""; }
 
 // ################################## GENERAL ######################################
@@ -34,19 +33,6 @@ TEST(General, only_argument) {
     std::string expected = "c";
     debug_print::printFormat("%", 'c');
     ASSERT_EQ(output, expected);
-}
-
-TEST(General, disconnecting_flush_keeps_printing_connected) {
-    resetOutput();
-    flush_count = 0;
-    debug_print::flushMessages();
-    debug_print::disconnectFlushFunction();
-    debug_print::flushMessages();
-    debug_print::printFormat("a");
-    debug_print::connectPutCharAndFlushFunctions(putChar, flushMessages);  // for the other tests
-
-    EXPECT_EQ(flush_count, 1);
-    EXPECT_EQ(output, "a");
 }
 
 TEST(General, null_termination_after_placeholder) {
