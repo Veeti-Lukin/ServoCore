@@ -13,6 +13,8 @@
 #include "drivers/PwmSliceDriver.h"
 #include "drivers/SysClockDriver.h"
 #include "drivers/TimerDriver.h"
+#include "drivers/usb/UsbSerialPort.h"
+#include "drivers/usb/UsbDevice.h"
 #include "hw_mappings.h"
 #include "interrupt_service_routines.h"
 #include "led_controller/LedController.h"
@@ -61,11 +63,41 @@ drivers::TimerDriver led_update_timer(hw_mappings::K_PERIODIC_LED_TIMER_INSTANCE
 parameter_system::ParameterDefinition* parameter_buffer[64] = {nullptr};
 parameter_system::ParameterDatabase    parameter_database({parameter_buffer});
 
-// ----------------------------- COMM PROTOCOL --------------------------------
-serial_communication_framework::SlaveHandler protocol_handler(communication_uart_driver, sys_clock_driver, 0);
+// --------------------------------- USB ---------------------------------
+// TODO: these IDs are the Pico SDK's own, borrowed for bench use. Replace them with ServoCore's before a board leaves
+// the bench.
+constexpr drivers::usb::DeviceConfig K_USB_CONFIG{
+    .vendor_id                = 0x2E8A,
+    .product_id               = 0x000A,
+    .pretty_manufacturer_name = "Veeti Lukin",
+    .pretty_product_name      = "ServoCore",
+    .self_powered             = true,  // MCU runs from the motor supply through the buck, not from VBUS
+    .max_power_ma             = 100,
+};
 
-void debugUartPutChar(char c) { debug_uart_driver.transmitByte(c); }
-void DebugUartFlush() { debug_uart_driver.flushTx(); }
+drivers::usb::UsbSerialPort usb_protocol_port("ServoCore Protocol");
+// Keeps the newest text until a program opens the port, so that the startup messages can be read.
+drivers::usb::UsbSerialPort usb_debug_port("ServoCore Debug", drivers::usb::WhenNotConnected::queue_latest);
+
+drivers::usb::UsbDevice usb_device(K_USB_CONFIG, {&usb_protocol_port, &usb_debug_port},
+                                   hw_mappings::K_USB_VBUS_DETECT_PIN);
+
+// ----------------------------- COMM PROTOCOL --------------------------------
+// The same protocol is served on the field bus UART and on the USB protocol port; both handlers share the
+// parameter database.
+serial_communication_framework::SlaveHandler protocol_handler(communication_uart_driver, sys_clock_driver, 0);
+serial_communication_framework::SlaveHandler usb_protocol_handler(usb_protocol_port, sys_clock_driver, 0);
+
+// Debug output goes to the USB debug port. The debug UART is kept alongside it until USB is proven on hardware;
+// drop the two UART lines below (and the UART itself) after that.
+void debugPutChar(char c) {
+    debug_uart_driver.transmitByte(c);
+    usb_debug_port.transmitByte(static_cast<uint8_t>(c));
+}
+void debugFlush() {
+    debug_uart_driver.flushTx();
+    (void)usb_debug_port.flushTx();  // if nobody reads the text, there is nothing more to do about it
+}
 
 void onAssertionFailed() { status_led_controller.setConstantBaseColor(led_controller::common_colors::K_RED); }
 
@@ -97,6 +129,12 @@ void initHW() {
     debug_uart_driver.init();
     communication_uart_driver.init();
 
+    // --------------- INIT USB ---------------
+    // The handler first, because interrupts start during init().
+    irq_set_exclusive_handler(drivers::usb::UsbDevice::K_NVIC_INTERRUPT_NUMBER, usbISR);
+    irq_set_enabled(drivers::usb::UsbDevice::K_NVIC_INTERRUPT_NUMBER, true);
+    usb_device.init();
+
     // --------------- INIT LED PWM ---------------
     gpio_set_function(hw_mappings::K_STATUS_LED_RED_PIN, GPIO_FUNC_PWM);
     gpio_set_function(hw_mappings::K_STATUS_LED_GREEN_PIN, GPIO_FUNC_PWM);
@@ -114,20 +152,24 @@ void initHW() {
 
     // --------------- INIT COMMUNICATION ---------------
     protocol_handler.init();
+    usb_protocol_handler.init();
+}
+
+void registerProtocolCommandHandlers(serial_communication_framework::SlaveHandler& handler) {
+    handler.registerCommandHandler<protocol::commands::Ping, protocol_handlers::ping>();
+    handler.registerCommandHandler<protocol::commands::GetRegisteredParamIds, protocol_handlers::getParamIds>();
+    handler.registerCommandHandler<protocol::commands::GetParamMetadata, protocol_handlers::getParamMetaData>();
+    handler.registerCommandHandler<protocol::commands::ReadParamValue, protocol_handlers::readParamValue>();
+    handler.registerCommandHandler<protocol::commands::WriteParamValue, protocol_handlers::writeParamValue>();
 }
 
 void initSWLibs() {
-    debug_print::connectPutCharAndFlushFunctions(&debugUartPutChar, &DebugUartFlush);
+    debug_print::connectPutCharAndFlushFunctions(&debugPutChar, &debugFlush);
     assert::setAssertionFailedReaction(assert::OnAssertFailReaction::call_assertion_handler_and_break_point);
     assert::connectAssertionFailedHandler(onAssertionFailed);
 
-    protocol_handler.registerCommandHandler<protocol::commands::Ping, protocol_handlers::ping>();
-    protocol_handler
-        .registerCommandHandler<protocol::commands::GetRegisteredParamIds, protocol_handlers::getParamIds>();
-    protocol_handler
-        .registerCommandHandler<protocol::commands::GetParamMetadata, protocol_handlers::getParamMetaData>();
-    protocol_handler.registerCommandHandler<protocol::commands::ReadParamValue, protocol_handlers::readParamValue>();
-    protocol_handler.registerCommandHandler<protocol::commands::WriteParamValue, protocol_handlers::writeParamValue>();
+    registerProtocolCommandHandlers(protocol_handler);
+    registerProtocolCommandHandlers(usb_protocol_handler);
 }
 
 int main() {
@@ -167,6 +209,7 @@ int main() {
     /// ************************* MAIN LOOP ************************* ///
     while (true) {
         protocol_handler.run();
+        usb_protocol_handler.run();
         test_uint32++;
 
         /* // Old debugging code that can be removed later
