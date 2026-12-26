@@ -38,10 +38,10 @@ public:
     virtual uint8_t readReceivedByte()                         = 0;
     /**
      * @brief Read multiple bytes from the rx buffer.
-     * @param bytes A span of bytes where the received data will be stored.
+     * @param buffer A span of bytes where the received data will be stored.
      * @return The number of bytes successfully read from the rx buffer.
      */
-    virtual size_t readReceivedBytes(std::span<uint8_t> bytes) = 0;
+    virtual size_t readReceivedBytes(std::span<uint8_t> buffer) = 0;
 };
 
 }  // namespace drivers::interfaces
