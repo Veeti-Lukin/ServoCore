@@ -6,24 +6,30 @@
 
 namespace utils {
 
+/// What RingBuffer::push() does when the buffer is full.
+enum class WhenFull : uint8_t {
+    reject_new,        ///< the new item is not stored
+    overwrite_oldest,  ///< the oldest item is removed to make room, so the newest ones are kept
+};
+
 /**
  * @brief Ring/Circular buffer works with a FIFO (First in First Out) principle
  *
  *        NOT INTERRUPT SAFE! if used from interrupts and "main thread" user is
  *        responsible for handling the interrupt safety
  *
- * @tparam size number of elements that ring buffer can fit. Max value is size_t MAX -1.!!
+ * @tparam size number of slots in the ring buffer. One slot always stays free, so it holds size - 1 elements.
  */
 template <size_t size>
 class RingBuffer {
 public:
-     RingBuffer() = default;
+    constexpr explicit RingBuffer(WhenFull when_full = WhenFull::reject_new) : when_full_(when_full) {}
     ~RingBuffer() = default;
 
     /**
      * @brief Adds a new item into the ring buffer
-     * @param item the item to but into the buffer.
-     * @return true if the element fitted in to ring buffer, false otherwise
+     * @param item the item to put into the buffer.
+     * @return true if the item was stored, false otherwise. Always true with WhenFull::overwrite_oldest.
      */
     bool push(uint8_t item) volatile;
 
@@ -41,6 +47,11 @@ public:
     [[nodiscard]] uint8_t peek() volatile const;
 
     /**
+     * @brief Removes all elements from the ring buffer
+     */
+    void clear() volatile { tail_ = head_; }
+
+    /**
      * @brief Checks if the ring buffer is full
      * @return true if full, false otherwise
      */
@@ -53,15 +64,26 @@ public:
     [[nodiscard]] bool isEmpty() volatile const;
 
     /**
-     * @brief Tells the number of bytes available for reading in the buffer
-     * @return the number of bytes available for reading
+     * @brief Tells the number of elements available for reading in the buffer
+     * @return the number of elements available for reading
      */
     [[nodiscard]] size_t bytesAvailable() const volatile;
 
+    /**
+     * @brief Tells how many more elements fit in the buffer
+     * @return the number of elements that can be added before the buffer is full
+     */
+    [[nodiscard]] size_t freeSpace() const volatile { return (size - 1) - bytesAvailable(); }
+
 private:
+    /// The index after this one, wrapping around at the end
+    static constexpr size_t next(size_t index) { return index + 1 == size ? 0 : index + 1; }
+
     uint8_t buffer_[size] = {0};
     size_t  head_         = 0;
     size_t  tail_         = 0;
+
+    WhenFull when_full_;
 };
 
 /// ------------------------ DEFINITIONS --------------------------------------
@@ -73,14 +95,7 @@ bool RingBuffer<size>::isEmpty() const volatile {
 
 template <size_t size>
 bool RingBuffer<size>::isFull() const volatile {
-    // Potential overflow if the size happens to be max value of size_t
-    size_t index_after_head = head_ + 1;
-    // wrap around in the end
-    if (index_after_head == size) {
-        index_after_head = 0;
-    }
-
-    return index_after_head == tail_;
+    return next(head_) == tail_;
 }
 
 template <size_t size>
@@ -95,34 +110,19 @@ uint8_t RingBuffer<size>::pop() volatile {
     if (isEmpty()) return 0;
 
     const uint8_t element = buffer_[tail_];
-
-    // Incrementing a volatile in place is deprecated, so the next index is worked out in a plain
-    // local and only the finished value is written back
-    size_t next_tail      = tail_ + 1;
-    // wrap around in the end
-    if (next_tail == size) {
-        next_tail = 0;
-    }
-    tail_ = next_tail;
-
+    tail_                 = next(tail_);
     return element;
 }
 
 template <size_t size>
 bool RingBuffer<size>::push(uint8_t item) volatile {
-    if (isFull()) return false;
-
-    buffer_[head_]   = item;
-
-    // Incrementing a volatile in place is deprecated, so the next index is worked out in a plain
-    // local and only the finished value is written back
-    size_t next_head = head_ + 1;
-    // wrap around in the end
-    if (next_head == size) {
-        next_head = 0;
+    if (isFull()) {
+        if (when_full_ == WhenFull::reject_new) return false;
+        pop();
     }
-    head_ = next_head;
 
+    buffer_[head_] = item;
+    head_          = next(head_);
     return true;
 }
 
@@ -137,4 +137,4 @@ size_t RingBuffer<size>::bytesAvailable() const volatile {
 
 }  // namespace utils
 
-#endif  // ROBOBOT_DRIVER_BOARD_RINGBUFFER_H
+#endif  // RINGBUFFER_H
