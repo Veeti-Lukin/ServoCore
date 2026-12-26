@@ -20,6 +20,10 @@ add_library(drivers_pico
         inc/drivers/usb/internal/usb_protocol.h
         inc/drivers/usb/internal/usb_descriptors.h
         src/usb/usb_descriptors.cpp
+        inc/drivers/usb/UsbDevice.h
+        src/usb/UsbDevice.cpp
+        inc/drivers/usb/UsbSerialPort.h
+        src/usb/UsbSerialPort.cpp
         src/usb/UsbHwEndpoint.cpp
         src/usb/UsbControlEndpoint.cpp
         src/usb/UsbHwController.cpp
@@ -49,6 +53,7 @@ target_link_libraries(drivers_pico PRIVATE
         hardware_irq
         hardware_gpio
         hardware_timer
+        pico_unique_id
         hardware_sync
 )
 
