@@ -9,6 +9,8 @@ add_executable(usb_driver_tests
         # Driver under test, compiled unchanged
         ${PICO_DRIVERS_DIR}/src/usb/usb_descriptors.cpp
 
+        # Simulated hardware
+        pico_sdk_stubs/fake_hardware.cpp
 
         # Tests
         usb/descriptors_test.cpp
