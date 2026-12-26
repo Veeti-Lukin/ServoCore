@@ -325,6 +325,9 @@ encoder, and processes incoming protocol commands.
 Driver implementations are separated from the rest of the firmware via interfaces (`common/drivers/interfaces/`),
 keeping hardware-specific code isolated and the rest of the codebase portable.
 
+The USB driver is our own. [`usb_driver.html`](firmware/drivers/pico/docs/usb_driver.html) explains how it works, with
+interactive examples. GitHub shows only its source, so open the file in a browser.
+
 ---
 
 ## Coding Conventions
