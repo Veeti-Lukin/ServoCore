@@ -20,6 +20,8 @@ add_library(drivers_pico
         inc/drivers/usb/internal/usb_protocol.h
         inc/drivers/usb/internal/usb_descriptors.h
         src/usb/usb_descriptors.cpp
+        src/usb/UsbHwEndpoint.cpp
+        src/usb/UsbHwController.cpp
 
         inc/drivers/InterruptGuard.h
         src/InterruptGuard.cpp
@@ -42,7 +44,10 @@ target_link_libraries(drivers_pico PRIVATE
 target_link_libraries(drivers_pico PRIVATE
         pico_stdlib
         hardware_pwm
+        hardware_resets
         hardware_irq
+        hardware_gpio
+        hardware_timer
         hardware_sync
 )
 

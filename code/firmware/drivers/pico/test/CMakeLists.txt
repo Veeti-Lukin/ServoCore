@@ -7,6 +7,8 @@ set(PICO_DRIVERS_DIR ${CMAKE_CURRENT_SOURCE_DIR}/..)
 
 add_executable(usb_driver_tests
         # Driver under test, compiled unchanged
+        ${PICO_DRIVERS_DIR}/src/usb/UsbHwEndpoint.cpp
+        ${PICO_DRIVERS_DIR}/src/usb/UsbHwController.cpp
         ${PICO_DRIVERS_DIR}/src/usb/usb_descriptors.cpp
 
         # Simulated hardware
