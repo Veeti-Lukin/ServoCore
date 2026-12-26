@@ -15,6 +15,7 @@ target_link_libraries(utils PUBLIC assert)
 if (SERVO_CORE_BUILD_TESTS)
     add_executable(utils_tests
             test/enum_helpers_test.cpp
+            test/ring_buffer_test.cpp
     )
 
     target_link_libraries(utils_tests
