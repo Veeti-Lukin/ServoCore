@@ -21,6 +21,7 @@ add_library(drivers_pico
         inc/drivers/usb/internal/usb_descriptors.h
         src/usb/usb_descriptors.cpp
         src/usb/UsbHwEndpoint.cpp
+        src/usb/UsbControlEndpoint.cpp
         src/usb/UsbHwController.cpp
 
         inc/drivers/InterruptGuard.h
