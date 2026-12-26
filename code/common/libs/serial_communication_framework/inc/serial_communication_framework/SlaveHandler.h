@@ -60,6 +60,10 @@ private:
     uint8_t rx_buffer_[RequestPacket::K_PACKET_MAX_SIZE]               = {};
     uint8_t command_staging_buffer_[RequestPacket::K_PAYLOAD_MAX_SIZE] = {};
 
+    // Progress of the packet that is being received
+    size_t rx_index_                                                   = 0;
+    size_t expected_packet_size_                                       = RequestPacket::K_PACKET_MAX_SIZE;
+
     drivers::interfaces::BufferedSerialCommunicationInterface& communication_interface_;
     SlaveCommunicationStatistics                               communication_statistics_;
     uint8_t                                                    device_id_;

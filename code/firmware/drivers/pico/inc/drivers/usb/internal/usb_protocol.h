@@ -1,0 +1,112 @@
+#ifndef USBPROTOCOL_H
+#define USBPROTOCOL_H
+
+#include <cstdint>
+
+/**
+ * @file usb_protocol.h
+ * @brief Constants and packet layouts from the USB 2.0 and CDC 1.2 specifications.
+ */
+namespace drivers::usb {
+
+/// ------------------------------ Descriptor types ------------------------------
+constexpr uint8_t K_DESCRIPTOR_TYPE_DEVICE                = 0x01;
+constexpr uint8_t K_DESCRIPTOR_TYPE_CONFIGURATION         = 0x02;
+constexpr uint8_t K_DESCRIPTOR_TYPE_STRING                = 0x03;
+constexpr uint8_t K_DESCRIPTOR_TYPE_INTERFACE             = 0x04;
+constexpr uint8_t K_DESCRIPTOR_TYPE_ENDPOINT              = 0x05;
+constexpr uint8_t K_DESCRIPTOR_TYPE_DEVICE_QUALIFIER      = 0x06;
+constexpr uint8_t K_DESCRIPTOR_TYPE_INTERFACE_ASSOCIATION = 0x0B;
+constexpr uint8_t K_DESCRIPTOR_TYPE_CS_INTERFACE          = 0x24;  // "class-specific": defined by CDC
+
+/// ------------------------------ bmRequestType fields ------------------------------
+constexpr uint8_t K_REQUEST_DIRECTION_IN                  = 0x80;  // device -> host
+constexpr uint8_t K_REQUEST_TYPE_MASK                     = 0x60;
+constexpr uint8_t K_REQUEST_TYPE_STANDARD                 = 0x00;
+constexpr uint8_t K_REQUEST_TYPE_CLASS                    = 0x20;
+constexpr uint8_t K_REQUEST_RECIPIENT_MASK                = 0x1F;
+constexpr uint8_t K_REQUEST_RECIPIENT_DEVICE              = 0x00;
+constexpr uint8_t K_REQUEST_RECIPIENT_INTERFACE           = 0x01;
+constexpr uint8_t K_REQUEST_RECIPIENT_ENDPOINT            = 0x02;
+
+/// ------------------------------ Standard requests ------------------------------
+constexpr uint8_t K_REQUEST_GET_STATUS                    = 0x00;
+constexpr uint8_t K_REQUEST_CLEAR_FEATURE                 = 0x01;
+constexpr uint8_t K_REQUEST_SET_FEATURE                   = 0x03;
+constexpr uint8_t K_REQUEST_SET_ADDRESS                   = 0x05;
+constexpr uint8_t K_REQUEST_GET_DESCRIPTOR                = 0x06;
+constexpr uint8_t K_REQUEST_GET_CONFIGURATION             = 0x08;
+constexpr uint8_t K_REQUEST_SET_CONFIGURATION             = 0x09;
+constexpr uint8_t K_REQUEST_GET_INTERFACE                 = 0x0A;
+constexpr uint8_t K_REQUEST_SET_INTERFACE                 = 0x0B;
+
+/// The feature that SET_FEATURE and CLEAR_FEATURE turn on and off for an endpoint.
+constexpr uint16_t K_FEATURE_ENDPOINT_HALT                = 0;
+
+/// ------------------------------ Endpoint attributes ------------------------------
+constexpr uint8_t K_ENDPOINT_DIRECTION_IN                 = 0x80;
+constexpr uint8_t K_ENDPOINT_DIRECTION_OUT                = 0x00;
+
+constexpr uint8_t K_TRANSFER_TYPE_BULK                    = 0x02;  // for data: moves whenever the bus has time
+constexpr uint8_t K_TRANSFER_TYPE_INTERRUPT               = 0x03;  // for small news: the host asks at an interval
+
+/// At full speed (12 Mbit/s), the fastest this controller has. Holds for endpoint 0 and the data endpoints.
+constexpr uint16_t K_MAX_PACKET_SIZE                      = 64;
+
+/// A device with several functions, each announced by an Interface Association Descriptor (IAD).
+constexpr uint8_t K_DEVICE_CLASS_MISCELLANEOUS            = 0xEF;
+constexpr uint8_t K_DEVICE_SUBCLASS_COMMON                = 0x02;
+constexpr uint8_t K_DEVICE_PROTOCOL_IAD                   = 0x01;
+
+/// Language ID for the string descriptor at index 0: English (United States).
+constexpr uint16_t K_LANGUAGE_ID_ENGLISH_US               = 0x0409;
+
+/// ------------------------------ On-the-wire structures ------------------------------
+
+/** @brief The 8-byte SETUP packet the host sends at the start of every control transfer. */
+struct __attribute__((packed)) SetupPacket {
+    uint8_t  request_type;  // direction, type and recipient, see the bmRequestType fields above
+    uint8_t  request;       // which request: K_REQUEST_*
+    uint16_t value;         // its argument, e.g. the new address
+    uint16_t index;         // what it is about, e.g. an interface or endpoint number
+    uint16_t length;        // how many bytes of data follow, or how many the host wants back
+};
+static_assert(sizeof(SetupPacket) == 8, "SetupPacket must be exactly 8 bytes");
+
+/// ------------------------------ CDC ACM ------------------------------
+namespace cdc {
+
+constexpr uint8_t K_CLASS_COMMUNICATIONS           = 0x02;
+constexpr uint8_t K_CLASS_DATA                     = 0x0A;
+constexpr uint8_t K_SUBCLASS_ACM                   = 0x02;
+constexpr uint8_t K_PROTOCOL_AT_COMMANDS           = 0x01;
+
+/// Functional descriptor sub-types (bDescriptorSubtype of a CS_INTERFACE descriptor).
+constexpr uint8_t K_FUNCTIONAL_HEADER              = 0x00;
+constexpr uint8_t K_FUNCTIONAL_CALL_MANAGEMENT     = 0x01;
+constexpr uint8_t K_FUNCTIONAL_ACM                 = 0x02;
+constexpr uint8_t K_FUNCTIONAL_UNION               = 0x06;
+
+/// Class-specific requests.
+constexpr uint8_t K_REQUEST_SET_LINE_CODING        = 0x20;
+constexpr uint8_t K_REQUEST_GET_LINE_CODING        = 0x21;
+constexpr uint8_t K_REQUEST_SET_CONTROL_LINE_STATE = 0x22;
+constexpr uint8_t K_REQUEST_SEND_BREAK             = 0x23;
+
+/// Bit in the value of SET_CONTROL_LINE_STATE: the host sets DTR while a program has the port open.
+constexpr uint16_t K_CONTROL_LINE_DTR              = 0x0001;
+
+/** @brief Serial port settings. They change nothing on a virtual port, but the host can read back what it set. */
+struct __attribute__((packed)) LineCoding {
+    uint32_t baud_rate;
+    uint8_t  stop_bits;  // 0 = 1 stop bit, 1 = 1.5, 2 = 2
+    uint8_t  parity;     // 0 = none, 1 = odd, 2 = even, 3 = mark, 4 = space
+    uint8_t  data_bits;  // 5, 6, 7, 8 or 16
+};
+static_assert(sizeof(LineCoding) == 7, "LineCoding must be exactly 7 bytes");
+
+}  // namespace cdc
+
+}  // namespace drivers::usb
+
+#endif  // USBPROTOCOL_H
