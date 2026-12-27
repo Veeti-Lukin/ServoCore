@@ -1,5 +1,4 @@
-#ifndef RGBLEDINTERFACE_H
-#define RGBLEDINTERFACE_H
+#pragma once
 
 #include <cstdint>
 
@@ -59,5 +58,3 @@ public:
 };
 
 }  // namespace drivers::interfaces
-
-#endif  // RGBLEDINTERFACE_H

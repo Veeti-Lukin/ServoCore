@@ -1,5 +1,4 @@
-#ifndef COMMON_PROTOCOL_PARAMETERS_H
-#define COMMON_PROTOCOL_PARAMETERS_H
+#pragma once
 
 #include <cstdint>
 
@@ -34,5 +33,3 @@ DECLARE_PARAMETER(loop_back, ParameterIds::loob_back, uint8);
 }  // namespace test_params
 
 }  // namespace protocol
-
-#endif  // COMMON_PROTOCOL_PARAMETERS_H

@@ -1,5 +1,4 @@
-#ifndef DEV_TOOL_PARAMETER_TABLE_PARAMETERTABLEMODEL_H
-#define DEV_TOOL_PARAMETER_TABLE_PARAMETERTABLEMODEL_H
+#pragma once
 
 #include <QAbstractTableModel>
 #include <QVector>
@@ -128,5 +127,3 @@ private:
 };
 
 }  // namespace parameter_table
-
-#endif  // DEV_TOOL_PARAMETER_TABLE_PARAMETERTABLEMODEL_H

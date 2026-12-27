@@ -1,5 +1,4 @@
-#ifndef COMMON_PROTOCOL_WRITE_PARAM_VALUE_COMMAND_H
-#define COMMON_PROTOCOL_WRITE_PARAM_VALUE_COMMAND_H
+#pragma once
 
 #include <cstring>
 #include <span>
@@ -49,5 +48,3 @@ using WriteParamValue = serial_communication_framework::commands::Command<
     static_cast<uint8_t>(internal::OperationCodes::write_parameter_value)>;
 
 }  // namespace protocol::commands
-
-#endif  // COMMON_PROTOCOL_WRITE_PARAM_VALUE_COMMAND_H

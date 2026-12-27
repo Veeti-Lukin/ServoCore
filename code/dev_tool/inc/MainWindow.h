@@ -1,5 +1,4 @@
-#ifndef DEV_TOOL_MAINWINDOW_H
-#define DEV_TOOL_MAINWINDOW_H
+#pragma once
 
 #include <QMainWindow>
 #include <QVector>
@@ -35,5 +34,3 @@ private:
 
     void setupComPortSelector();
 };
-
-#endif  // DEV_TOOL_MAINWINDOW_H

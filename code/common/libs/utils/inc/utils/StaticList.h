@@ -1,5 +1,4 @@
-#ifndef COMMON_LIBS_UTILS_STATICLIST_H
-#define COMMON_LIBS_UTILS_STATICLIST_H
+#pragma once
 
 #include <algorithm>
 #include <initializer_list>
@@ -345,5 +344,3 @@ const T* StaticList<T, N>::end() const {
 }
 
 }  // namespace utils
-
-#endif  // COMMON_LIBS_UTILS_STATICLIST_H

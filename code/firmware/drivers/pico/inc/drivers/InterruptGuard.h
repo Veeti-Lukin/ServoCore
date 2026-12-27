@@ -1,5 +1,4 @@
-#ifndef FIRMWARE_DRIVERS_PICO_INTERRUPTGUARD_H
-#define FIRMWARE_DRIVERS_PICO_INTERRUPTGUARD_H
+#pragma once
 
 #include <cstdint>
 #include <initializer_list>
@@ -65,5 +64,3 @@ private:
 };
 
 }  // namespace drivers
-
-#endif  // FIRMWARE_DRIVERS_PICO_INTERRUPTGUARD_H

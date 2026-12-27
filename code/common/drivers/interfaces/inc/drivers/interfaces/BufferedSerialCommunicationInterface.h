@@ -1,5 +1,4 @@
-#ifndef SERIALBUFFEREDCOMMUNICATIONINTERFACE_H
-#define SERIALBUFFEREDCOMMUNICATIONINTERFACE_H
+#pragma once
 
 #include <cstdint>
 #include <span>
@@ -45,5 +44,3 @@ public:
 };
 
 }  // namespace drivers::interfaces
-
-#endif  // SERIALBUFFEREDCOMMUNICATIONINTERFACE_H

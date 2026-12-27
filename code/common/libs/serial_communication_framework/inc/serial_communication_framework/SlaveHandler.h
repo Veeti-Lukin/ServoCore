@@ -1,5 +1,4 @@
-#ifndef PROTOCOLHANDLER_H
-#define PROTOCOLHANDLER_H
+#pragma once
 
 #include <array>
 #include <cstdint>
@@ -89,5 +88,3 @@ private:
 };
 
 }  // namespace serial_communication_framework
-
-#endif  // PROTOCOLHANDLER_H

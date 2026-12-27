@@ -1,5 +1,4 @@
-#ifndef DEV_TOOL_PARAMETER_TABLE_PARAMETERVALUEDELEGATE_H
-#define DEV_TOOL_PARAMETER_TABLE_PARAMETERVALUEDELEGATE_H
+#pragma once
 
 #include <QStyledItemDelegate>
 
@@ -83,5 +82,3 @@ private:
 };
 
 }  // namespace parameter_table
-
-#endif  // DEV_TOOL_PARAMETER_TABLE_PARAMETERVALUEDELEGATE_H

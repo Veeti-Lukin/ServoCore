@@ -1,5 +1,4 @@
-#ifndef PARAMETER_TYPE_MAPPINGS_H
-#define PARAMETER_TYPE_MAPPINGS_H
+#pragma once
 
 #include <parameter_system/common.h>
 
@@ -90,5 +89,3 @@ inline size_t sizeOfCppTypeByParameterValueType(ParameterValueType type) {
 }
 // clang-format on
 }  // namespace parameter_system
-
-#endif  // PARAMETER_TYPE_MAPPINGS_H

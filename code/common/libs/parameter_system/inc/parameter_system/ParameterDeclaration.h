@@ -1,5 +1,4 @@
-#ifndef PARAMETERDECLARATION_H
-#define PARAMETERDECLARATION_H
+#pragma once
 
 #include "parameter_system/common.h"
 #include "parameter_system/parameter_type_mappings.h"
@@ -16,5 +15,3 @@ struct ParameterDeclaration {
 };
 
 }  // namespace parameter_system
-
-#endif  // PARAMETERDECLARATION_H

@@ -1,5 +1,4 @@
-#ifndef DEV_TOOL_PARAMETER_TABLE_COMMON_H
-#define DEV_TOOL_PARAMETER_TABLE_COMMON_H
+#pragma once
 
 #include <QVariant>
 #include <cstdint>
@@ -25,5 +24,3 @@ struct RowData {
 };
 
 }  // namespace parameter_table
-
-#endif  // DEV_TOOL_PARAMETER_TABLE_COMMON_H

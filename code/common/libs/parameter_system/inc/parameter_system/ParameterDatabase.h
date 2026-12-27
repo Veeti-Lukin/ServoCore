@@ -1,5 +1,4 @@
-#ifndef PARAMETER_SYSTEM_H
-#define PARAMETER_SYSTEM_H
+#pragma once
 
 #include <span>
 
@@ -36,5 +35,3 @@ private:
 };
 
 }  // namespace parameter_system
-
-#endif

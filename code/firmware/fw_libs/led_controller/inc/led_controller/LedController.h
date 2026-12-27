@@ -1,5 +1,4 @@
-#ifndef LEDCONTROLLER_H
-#define LEDCONTROLLER_H
+#pragma once
 
 #include "drivers/interfaces/RgbLedInterface.h"
 
@@ -68,5 +67,3 @@ private:
 };
 
 }  // namespace led_controller
-
-#endif  // LEDCONTROLLER_H

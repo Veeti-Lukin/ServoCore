@@ -1,5 +1,4 @@
-#ifndef MASTERPROTOCOLHANDLER_H
-#define MASTERPROTOCOLHANDLER_H
+#pragma once
 
 #include <cstdint>
 #include <span>
@@ -118,5 +117,3 @@ private:
 };
 
 }  // namespace serial_communication_framework
-
-#endif  // MASTERPROTOCOLHANDLER_H

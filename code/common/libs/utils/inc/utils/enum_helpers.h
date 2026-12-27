@@ -1,5 +1,4 @@
-#ifndef COMMON_LIBS_UTILS_ENUMHELPERS_H
-#define COMMON_LIBS_UTILS_ENUMHELPERS_H
+#pragma once
 
 #include <meta>
 #include <string_view>
@@ -68,5 +67,3 @@ std::string_view enum_to_string(E value, std::span<char> buffer)
 */
 
 }  // namespace utils
-
-#endif  // COMMON_LIBS_UTILS_ENUMHELPERS_H

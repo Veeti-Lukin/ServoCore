@@ -1,5 +1,4 @@
-#ifndef COMMON_DRIVERS_INTERFACES_CLOCKINTERFACE_H
-#define COMMON_DRIVERS_INTERFACES_CLOCKINTERFACE_H
+#pragma once
 
 #include <cstdint>
 
@@ -41,5 +40,3 @@ public:
 };
 
 }  // namespace drivers::interfaces
-
-#endif  // COMMON_DRIVERS_INTERFACES_CLOCKINTERFACE_H

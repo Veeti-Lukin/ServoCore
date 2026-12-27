@@ -1,5 +1,4 @@
-#ifndef COMMON_PROTOCOL_COMMANDS_PING_H
-#define COMMON_PROTOCOL_COMMANDS_PING_H
+#pragma once
 
 #include "protocol/commands/internal/op_codes.h"
 #include "serial_communication_framework/command_interface.h"
@@ -11,5 +10,3 @@ using Ping = serial_communication_framework::commands::Command<serial_communicat
                                                                static_cast<uint8_t>(internal::OperationCodes::ping)>;
 
 }  // namespace protocol::commands
-
-#endif  //  COMMON_PROTOCOL_COMMANDS_PING_H

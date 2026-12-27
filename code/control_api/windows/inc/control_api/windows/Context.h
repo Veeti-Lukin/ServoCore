@@ -1,5 +1,4 @@
-#ifndef CONTROL_API_WINDOWS_CONTEXT_H
-#define CONTROL_API_WINDOWS_CONTEXT_H
+#pragma once
 
 #include <string>
 
@@ -22,5 +21,3 @@ private:
 };
 
 }  // namespace servo_core_control_api::windows
-
-#endif  // CONTEXT_H

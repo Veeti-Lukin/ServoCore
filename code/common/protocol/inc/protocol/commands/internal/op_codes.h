@@ -1,5 +1,4 @@
-#ifndef COMMON_PROTOCOL_COMMANDS_OP_CODES_H
-#define COMMON_PROTOCOL_COMMANDS_OP_CODES_H
+#pragma once
 
 #include <cstdint>
 
@@ -24,5 +23,3 @@ enum class OperationCodes : uint8_t {
 };
 
 }  // namespace protocol::commands::internal
-
-#endif  // COMMON_PROTOCOL_COMMANDS_OP_CODES_H

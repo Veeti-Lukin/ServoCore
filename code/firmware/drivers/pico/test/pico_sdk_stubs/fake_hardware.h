@@ -1,5 +1,5 @@
-#ifndef FAKEHARDWARE_H
-#define FAKEHARDWARE_H
+#pragma once
+
 // HOST TEST STUB: state and controls for the simulated RP2 USB controller, GPIO and clock.
 #include <cstdint>
 #include <functional>
@@ -18,5 +18,3 @@ extern std::function<void()> on_abort;
 extern bool abort_finishes;
 
 }  // namespace fake_hardware
-
-#endif

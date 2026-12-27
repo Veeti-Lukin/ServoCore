@@ -1,5 +1,4 @@
-#ifndef COMMON_PROTOCOL_GET_PARAM_METADATA_COMMAND_H
-#define COMMON_PROTOCOL_GET_PARAM_METADATA_COMMAND_H
+#pragma once
 
 #include <span>
 
@@ -29,5 +28,3 @@ using GetParamMetadata =
                                                           internal::OperationCodes::get_parameter_metadata)>;
 
 }  // namespace protocol::commands
-
-#endif  // COMMON_PROTOCOL_GET_PARAM_METADATA_COMMAND_H

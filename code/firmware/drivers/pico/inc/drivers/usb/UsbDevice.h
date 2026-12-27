@@ -1,5 +1,4 @@
-#ifndef USBDEVICE_H
-#define USBDEVICE_H
+#pragma once
 
 #include <array>
 #include <cstddef>
@@ -130,5 +129,3 @@ private:
 };
 
 }  // namespace drivers::usb
-
-#endif  // USBDEVICE_H

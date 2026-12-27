@@ -1,5 +1,5 @@
-#ifndef HARDWARE_STRUCTS_USB_H
-#define HARDWARE_STRUCTS_USB_H
+#pragma once
+
 // HOST TEST STUB. Only the registers that the driver uses, so the offsets are not those of the chip.
 #include "hardware/address_mapped.h"
 #include "hardware/regs/usb.h"
@@ -20,4 +20,3 @@ typedef struct {
 } usb_hw_t;
 
 extern usb_hw_t* const usb_hw;
-#endif

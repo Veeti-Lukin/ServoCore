@@ -1,5 +1,4 @@
-#ifndef ASSERT_H
-#define ASSERT_H
+#pragma once
 
 #include "assert/internal/on_assert_fail.h"
 
@@ -46,5 +45,3 @@ void                 setAssertionFailedReaction(OnAssertFailReaction reaction);
 OnAssertFailReaction getAssertionFailedReaction();
 
 }  // namespace assert
-
-#endif  // ASSERT_H

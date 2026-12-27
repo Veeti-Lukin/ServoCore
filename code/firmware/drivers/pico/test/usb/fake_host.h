@@ -1,5 +1,5 @@
-#ifndef FAKEHOST_H
-#define FAKEHOST_H
+#pragma once
+
 // Plays the USB host and the controller: writes requests, collects and delivers packets, raises bus events, and
 // calls the device's interrupt handler.
 #include <gtest/gtest.h>
@@ -218,5 +218,3 @@ private:
 
     drivers::usb::UsbDevice& device_;
 };
-
-#endif  // FAKEHOST_H

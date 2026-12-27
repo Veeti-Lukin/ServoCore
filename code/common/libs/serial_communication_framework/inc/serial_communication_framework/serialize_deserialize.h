@@ -1,5 +1,4 @@
-#ifndef PARSER_H
-#define PARSER_H
+#pragma once
 
 #include <span>
 
@@ -27,5 +26,3 @@ bool requestHeaderHasValidCrc(const RequestPacket::Header& header);
                                                            std::span<uint8_t>           target_buffer);
 
 }  // namespace serial_communication_framework
-
-#endif  // PARSER_H

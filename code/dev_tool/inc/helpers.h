@@ -1,5 +1,5 @@
-#ifndef HELPERS_H
-#define HELPERS_H
+#pragma once
+
 #include <QString>
 #include <string_view>
 
@@ -12,5 +12,3 @@ inline QString stringViewToQString(std::string_view text) {
 }
 
 }  // namespace helpers
-
-#endif  // HELPERS_H

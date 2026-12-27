@@ -1,5 +1,4 @@
-#ifndef ANALOGRGBLEDDRIVER_H
-#define ANALOGRGBLEDDRIVER_H
+#pragma once
 
 #include "drivers/PwmSliceDriver.h"
 #include "drivers/interfaces/RgbLedInterface.h"
@@ -91,5 +90,3 @@ private:
 };
 
 }  // namespace drivers
-
-#endif  // ANALOGRGBLEDDRIVER_H

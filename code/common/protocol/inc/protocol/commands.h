@@ -1,5 +1,4 @@
-#ifndef COMMON_PROTOCOL_COMMANDS_H
-#define COMMON_PROTOCOL_COMMANDS_H
+#pragma once
 
 /** This file just includes all the command files so that it is easier to import the commands to some other place */
 
@@ -17,5 +16,3 @@ using serial_communication_framework::commands::EmptyResponse;
 #include "commands/ping_command.h"
 #include "commands/read_parm_value_command.h"
 #include "commands/write_param_value_command.h"
-
-#endif  // COMMON_PROTOCOL_COMMANDS_H

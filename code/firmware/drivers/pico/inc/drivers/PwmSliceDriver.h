@@ -1,5 +1,4 @@
-#ifndef PWMDRIVER_H
-#define PWMDRIVER_H
+#pragma once
 
 #include <cstdint>
 
@@ -106,5 +105,3 @@ private:
 };
 
 }  // namespace drivers
-
-#endif  // PWMDRIVER_H

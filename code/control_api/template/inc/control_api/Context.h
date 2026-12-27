@@ -1,5 +1,4 @@
-#ifndef CONTROL_API_CONTEXT_H
-#define CONTROL_API_CONTEXT_H
+#pragma once
 
 #include <cstdint>
 #include <optional>
@@ -30,5 +29,3 @@ protected:
 };
 
 }  // namespace servo_core_control_api
-
-#endif  // CONTROL_API_CONTEXT_H

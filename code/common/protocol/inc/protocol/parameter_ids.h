@@ -1,5 +1,4 @@
-#ifndef COMMON_PROTOCOL_PARAMETER_IDS_H
-#define COMMON_PROTOCOL_PARAMETER_IDS_H
+#pragma once
 
 #include "parameter_system/common.h"
 
@@ -19,5 +18,3 @@ enum class ParameterIds : parameter_system::ParameterID {
 };
 
 }
-
-#endif  // COMMON_PROTOCOL_PARAMETER_IDS_H

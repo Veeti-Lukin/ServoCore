@@ -1,5 +1,4 @@
-#ifndef USB_DEVICECONFIG_H
-#define USB_DEVICECONFIG_H
+#pragma once
 
 #include <cstdint>
 
@@ -21,5 +20,3 @@ struct DeviceConfig {
 };
 
 }  // namespace drivers::usb
-
-#endif  // USB_DEVICECONFIG_H

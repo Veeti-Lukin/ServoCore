@@ -1,5 +1,4 @@
-#ifndef MASTER_SLAVE_COMMON_H
-#define MASTER_SLAVE_COMMON_H
+#pragma once
 
 #include "packets.h"
 #include "utils/StaticList.h"
@@ -66,5 +65,3 @@ constexpr size_t K_MASTER_TIMEOUT_MS = 100;
 constexpr size_t K_SLAVE_TIMEOUT_MS  = K_MASTER_TIMEOUT_MS / 2;
 
 }  // namespace serial_communication_framework
-
-#endif  // MASTER_SLAVE_COMMON_H

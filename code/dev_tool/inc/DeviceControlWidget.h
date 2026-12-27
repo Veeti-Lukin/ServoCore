@@ -1,5 +1,4 @@
-#ifndef DEVICEDELEGATEWIDGET_H
-#define DEVICEDELEGATEWIDGET_H
+#pragma once
 
 #include <QWidget>
 
@@ -25,5 +24,3 @@ private:
 
     servo_core_control_api::Device& device_;
 };
-
-#endif  // DEVICEDELEGATEWIDGET_H

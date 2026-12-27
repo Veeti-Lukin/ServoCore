@@ -1,5 +1,4 @@
-#ifndef COMMON_LIBS_PARAMETERSYSTEM_DEFINITIONS_H
-#define COMMON_LIBS_PARAMETERSYSTEM_DEFINITIONS_H
+#pragma once
 
 #include <cstddef>
 #include <cstdint>
@@ -64,5 +63,3 @@ struct ParameterMetaData {
 };
 
 }  // namespace parameter_system
-
-#endif  // COMMON_LIBS_PARAMETERSYSTEM_DEFINITIONS_H

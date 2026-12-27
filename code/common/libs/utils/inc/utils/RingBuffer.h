@@ -1,5 +1,4 @@
-#ifndef RINGBUFFER_H
-#define RINGBUFFER_H
+#pragma once
 
 #include <cstddef>
 #include <cstdint>
@@ -136,5 +135,3 @@ size_t RingBuffer<size>::bytesAvailable() const volatile {
 }
 
 }  // namespace utils
-
-#endif  // RINGBUFFER_H
