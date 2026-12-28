@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>ServoCore USB driver</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#15140e);--ink:light-dark(#17181c,#f5f1e2);--soft:light-dark(#55565c,#bdb8a4);--field:light-dark(#ffd21f,#3d3305);--card:light-dark(#fff,#211f15);--blue:light-dark(#1f3fbf,#a3b8ff);--onblue:light-dark(#fff,#10131f);--red:light-dark(#c81e27,#ff8a82);--line:light-dark(#17181c,#8a8468);--ok:light-dark(#1f3fbf,#a3b8ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:system-ui,"Segoe UI",sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,50px)}h2{font-size:clamp(30px,4vw,42px)}h3{font-size:22px}
+p{margin:0;max-width:68ch}
+.band{padding:clamp(26px,4vw,56px) max(4vw,16px)}.in{max-width:1240px;margin:auto;display:grid;gap:20px}
+.field{background:var(--field)}
+nav{position:sticky;top:0;z-index:9;background:var(--bg);border-bottom:2px solid var(--line)}
+nav div{display:flex;overflow-x:auto;max-width:1240px;margin:auto;padding:0 max(4vw,16px)}
+nav a{flex:none;color:var(--ink);text-decoration:none;font-weight:600;font-size:15px;padding:12px 20px 10px 0;min-height:44px}
+button,select{font:600 16px system-ui,"Segoe UI",sans-serif;min-height:44px;padding:8px 16px;border:2px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink);cursor:pointer}
+button.go,button[aria-pressed=true]{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
+.card{background:var(--card);border:2px solid var(--line);border-radius:8px;padding:18px;display:grid;gap:12px;align-content:start}
+.goal{color:var(--soft)}small,.small{font-size:14px;color:var(--soft)}
+pre{margin:0;background:#17181c;color:#f1eee2;border-radius:8px;padding:12px 0;overflow-x:auto;font:13.5px/1.6 ui-monospace,Consolas,monospace}
+pre div{padding:0 14px;width:max-content;min-width:100%;white-space:pre}pre .h{background:#ffd21f;color:#17181c}pre .f{color:#b9b5a3}
+code{font:.88em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+/* stage */
+#stage{position:relative;overflow:clip;overflow-clip-margin:8px;display:grid;grid-template-columns:.8fr 1.35fr 1fr 1fr;grid-template-areas:"pc wall dev you" "pc wall desk port";gap:26px 30px}
+.act{background:var(--card);border:2px solid var(--line);border-radius:8px;padding:12px;display:grid;align-content:start;gap:4px}
+.act b{font:700 17px system-ui,"Segoe UI",sans-serif;overflow-wrap:anywhere}.act i{font-style:normal;font-size:14px;line-height:1.3;color:var(--soft)}
+.act.on{background:var(--blue);color:var(--onblue);border-color:var(--blue)}.act.on i{color:inherit}
+#pc{grid-area:pc;align-content:center;text-align:center;border-radius:14px}#wall{grid-area:wall}#dev{grid-area:dev}#desk{grid-area:desk}#you{grid-area:you;border-style:dashed}#port{grid-area:port}
+#dev,#desk,#you,#port{padding-bottom:50px}
+#pc svg{width:min(100%,130px);margin:auto;display:block}
+#wall.on{background:var(--card);color:var(--ink);box-shadow:0 0 0 5px var(--blue)}#wall.on i{color:var(--soft)}
+#holes{display:grid;grid-template-columns:repeat(2,1fr);gap:7px;margin-top:6px}
+#holes div{border:2px solid var(--line);border-radius:4px;background:light-dark(#fff4bf,#2f290f);padding:5px 8px;font-size:13px;line-height:1.25;min-height:46px}
+#holes div:first-child{grid-column:1/-1}#holes div.on{background:var(--blue);color:var(--onblue)}#holes b{font-size:15px;display:block}
+#env{position:absolute;left:0;top:0;z-index:3;pointer-events:none;background:#fff;color:#17181c;border:2px solid #17181c;border-radius:3px;padding:5px 10px;font:600 14px ui-monospace,Consolas,monospace;box-shadow:3px 4px 0 #17181c55;transition:transform .7s cubic-bezier(.5,0,.2,1),opacity .2s;white-space:nowrap}
+#env::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(115deg,#c81e27 0 7px,#fff 7px 14px,#1f3fbf 14px 21px,#fff 21px 28px) top/100% 4px no-repeat}
+#wire{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;color:var(--red)}
+.who{display:flex;flex-wrap:wrap;gap:6px}.who span{border:2px solid var(--line);border-radius:99px;padding:2px 12px;font-size:14px;font-weight:600;background:var(--card)}.who .on{background:var(--ink);color:var(--bg)}
+/* ladder */
+.lad{display:grid;gap:0;background:var(--card);border:2px solid var(--line);border-radius:8px;padding:12px 14px}
+.lad header{display:flex;justify-content:space-between;font-weight:700;padding-bottom:6px}
+.lad .r{border-inline:3px solid var(--line);padding:9px 0;text-align:center;line-height:1.3}
+.lad .r p{font-weight:600;padding:0 12px;margin:auto}.lad .r small{display:block;padding:0 12px}
+.lad svg{display:block;width:100%;height:14px;color:var(--blue)}.lad .out svg{color:var(--ink)}.lad .bad,.lad .bad svg{color:var(--red)}
+.lad .here{background:light-dark(#fff4bf,#2f290f)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips span{border:2px solid var(--line);border-radius:6px;padding:4px 10px;font-size:15px;background:var(--card)}.chips .t{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
+ol.ord{list-style:none;margin:0;padding:0;display:grid;gap:8px}ol.ord li{display:grid;grid-template-columns:minmax(0,1fr) 46px 46px;gap:6px;align-items:center;border:2px solid var(--line);border-radius:6px;padding:6px 6px 6px 12px;background:var(--card)}ol.ord button{padding:0}
+.say{border:2px solid var(--line);border-radius:8px;padding:14px 16px;background:var(--card)}.say b:first-child{display:block}.say.bad{border-color:var(--red)}.say.bad b:first-child{color:var(--red)}.say.good{border-color:var(--ok)}.say.good b:first-child{color:var(--ok)}
+.pick{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}.pick button{text-align:left}
+.log{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:250px;overflow:auto;font-size:15px}.log li{border-bottom:1px solid var(--line);padding:4px 0}
+ol.run{margin:0;padding-left:24px;display:grid;gap:8px}
+.big{display:flex;flex-wrap:wrap;gap:22px}.big div{font-size:14px}.big b{display:block;font:700 34px/1 system-ui,"Segoe UI",sans-serif}
+.pk{display:flex;flex-wrap:wrap;gap:5px;min-height:34px}.pk span{border:2px solid var(--line);border-radius:3px;padding:2px 7px;font:600 14px ui-monospace,Consolas,monospace;background:var(--card)}
+#ring{width:min(100%,300px);margin:auto;display:block}
+input[type=range]{width:100%;height:44px;accent-color:var(--blue)}
+.tl{position:relative;height:118px;border:2px solid var(--line);border-radius:8px;background:var(--card);overflow:hidden}
+.tl div{position:absolute;font-size:14px;font-weight:600}
+.tw{overflow-x:auto;border:2px solid var(--line);border-radius:8px;background:var(--card)}
+table{border-collapse:collapse;width:100%;min-width:620px;font-size:16px;line-height:1.45}
+th,td{text-align:left;vertical-align:top;padding:10px 14px;border-top:1px solid var(--line)}thead th{border-top:0;font-size:14px;color:var(--soft)}tbody th{font-weight:600;white-space:nowrap}
+ul.facts{margin:0;padding-left:22px;display:grid;gap:10px;max-width:76ch}
+a{color:inherit}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){#stage{grid-template-columns:1fr 1fr;grid-template-areas:"pc pc" "wall wall" "dev desk" "port you";gap:16px}#pc svg{width:70px}.pick{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<nav aria-label="Lessons"><div id="nav"></div></nav>
+<main>
+<section class="band field" id="overview"><div class="in">
+<h1>How the USB driver works</h1>
+<p>The board shows up on the PC as one or more COM ports. The PC starts everything: our code only leaves packets ready, and the PC collects them. Pick a journey and step through it.</p>
+<div class="row" id="scn"></div>
+<div id="stage">
+<svg id="wire" aria-hidden="true"></svg>
+<div class="act" id="pc"><svg viewBox="0 0 130 96" aria-hidden="true"><rect x="18" y="6" width="94" height="62" rx="6" fill="#17181c"/><rect x="25" y="13" width="80" height="48" fill="#a3b8ff"/><path d="M25 61 65 13h40v48z" fill="#c6d3ff"/><path d="M4 74h122l-9 14H13z" fill="#55565c"/><path d="M4 74h122l-2 4H6z" fill="#8d8e95"/></svg><b>The PC</b><i>the host, starts everything</i></div>
+<div class="act" id="wall"><b>UsbHwController</b><i>starts the controller, reports events</i>
+<div id="holes"><div id="m0"><b>0</b>requests, both ways</div><div id="m2o"><b>2 OUT</b>protocol, to us</div><div id="m2i"><b>2 IN</b>protocol, to PC</div><div id="m4o"><b>4 OUT</b>debug, to us</div><div id="m4i"><b>4 IN</b>debug, to PC</div></div>
+<i>Each numbered box is a UsbHwEndpoint: one packet, at most 64 bytes.</i></div>
+<div class="act" id="dev"><b>UsbDevice</b><i>handles events, decides the answers</i></div>
+<div class="act" id="desk"><b>UsbControlEndpoint</b><i>takes a request through its stages</i></div>
+<div class="act" id="you"><b>Your code</b><i>the main loop</i></div>
+<div class="act" id="port"><b>UsbSerialPort</b><i>one COM port: buffers in both directions</i></div>
+<div id="env"></div></div>
+<div class="two"><div class="card" aria-live="polite"><div class="who" id="who"></div><h3 id="stT"></h3><p id="stP"></p>
+<div class="row"><button id="prev">Back</button><button id="next" class="go">Next step</button><small id="cnt"></small></div></div>
+<pre id="code1"></pre></div>
+<small>IN and OUT are named from the PC's side: IN goes to the PC. The colour marks who is involved in this step.</small>
+</div></section>
+
+<section class="band" id="use"><div class="in"><h2>Using it</h2>
+<div class="two"><pre id="codeU"></pre>
+<ul class="facts">
+<li>A port is a <code>BufferedSerialCommunicationInterface</code>, so code written for the UART works with it.</li>
+<li>Install the interrupt handler before <code>init()</code>. Interrupts start during that call.</li>
+<li>Add new ports at the end of the list. The PC remembers COM ports by their place in it.</li>
+<li><code>WhenNotConnected</code> decides what a port does while no program has it open: <code>drop</code> forgets the bytes, <code>queue_latest</code> keeps the newest. Use <code>drop</code> for a protocol, where an old answer would confuse the next program, and <code>queue_latest</code> for debug text.</li>
+<li>A board with its own power supply needs a VBUS pin (GPIO 1, 4, 7, ...), so that it connects only while a cable is plugged in.</li>
+<li>Call <code>init()</code> and use the ports on the same core.</li>
+</ul></div>
+<h3>The classes</h3>
+<div class="tw"><table><thead><tr><th>Class</th><th>Its job</th><th>What it leaves to others</th></tr></thead><tbody>
+<tr><th><code>UsbSerialPort</code></th><td>One COM port. Buffers bytes in both directions and cuts them into packets.</td><td>Knows nothing about requests or other ports.</td></tr>
+<tr><th><code>UsbDevice</code></th><td>Handles the interrupt, answers requests and tells each port about its packets.</td><td>Touches no registers.</td></tr>
+<tr><th><code>UsbControlEndpoint</code></th><td>Takes one request at a time through its stages on endpoint 0.</td><td><code>UsbDevice</code> decides what the answer is.</td></tr>
+<tr><th><code>UsbHwController</code></th><td>Starts the controller, hands out endpoints and reports what happened as <code>UsbEvents</code>.</td><td>Does not know which port owns an endpoint.</td></tr>
+<tr><th><code>UsbHwEndpoint</code></th><td>Moves the packets of one endpoint in one direction.</td><td>Does not know what the bytes mean.</td></tr>
+</tbody></table></div>
+<p>The first two are for the application. The rest are in <code>internal/</code>, and only the driver itself uses them.</p>
+<h3>Which endpoint belongs to which port</h3>
+<div class="tw"><table><thead><tr><th>Port</th><th>Interfaces</th><th>Notification</th><th>Data to us (OUT)</th><th>Data to the PC (IN)</th></tr></thead><tbody>
+<tr><th>First</th><td>0 and 1</td><td><code>0x81</code></td><td><code>0x02</code></td><td><code>0x82</code></td></tr>
+<tr><th>Second</th><td>2 and 3</td><td><code>0x83</code></td><td><code>0x04</code></td><td><code>0x84</code></td></tr>
+<tr><th>Number i, from 0</th><td>2i and 2i+1</td><td>2i+1</td><td>2i+2</td><td>2i+2</td></tr>
+</tbody></table></div>
+<p>The USB standard wants a notification endpoint on every serial port. We never send anything on it.</p>
+</div></section>
+
+<section class="band field" id="start"><div class="in"><h2>Starting up</h2>
+<p><code>UsbDevice::init()</code> makes these four calls, and the order matters. Move them to see what each one depends on.</p>
+<div class="two"><div class="card"><ol class="ord" id="ord"></ol><div class="row"><button id="right">Back to the real order</button></div></div>
+<div id="ordOut" aria-live="polite"></div></div>
+<h3>Then the PC takes over</h3>
+<p>The rest happens in interrupts, after <code>init()</code> has returned. A bus reset can come at any time and starts it all over.</p>
+<div class="two"><div class="lad" id="lad2"></div><div class="card"><div class="chips" id="chips2"></div><p id="say2" aria-live="polite"></p><div class="row"><button class="go" id="n2">Next step</button><button id="rst2">Bus reset</button></div></div></div>
+</div></section>
+
+<section class="band" id="interrupt"><div class="in"><h2>The interrupt</h2>
+<p>Almost all of the driver runs in <code>handleInterrupt()</code>. Several things can have happened since the last time, and they are handled in a fixed order. Choose what happened.</p>
+<div class="pick" id="evs"></div>
+<div class="row"><b>Handle a new request</b><button data-o="last" aria-pressed="true">last, as the driver does</button><button data-o="first" aria-pressed="false">first, to see why not</button></div>
+<div class="two"><div class="card" aria-live="polite"><ol class="run" id="runs"></ol><div id="evSay"></div></div><pre id="code3"></pre></div>
+<p>The main loop masks the USB interrupt with an <code>InterruptGuard</code> while it uses anything the interrupt also uses, such as the ring buffers. Only single <code>volatile</code> flags are read without it.</p>
+</div></section>
+
+<section class="band field" id="requests"><div class="in"><h2>Requests on endpoint 0</h2>
+<p>The PC asks what the device is and tells it what to do. A request may carry data in one direction, and then the side that received something confirms with an empty packet. Whatever we cannot carry out is refused with a STALL.</p>
+<div class="row"><label for="req"><b>The PC asks</b></label><select id="req"></select></div>
+<div class="two"><div class="lad" id="lad4"></div><div style="display:grid;gap:14px"><div id="say4" aria-live="polite"></div><pre id="code4"></pre></div></div>
+</div></section>
+
+<section class="band" id="data"><div class="in"><h2>Sending and receiving</h2>
+<p>Bytes to send wait in a ring buffer until the endpoint is free, then leave in packets of up to 64. Send some, stop the PC program from reading or close the port, and see when data is lost.</p>
+<div class="two"><div class="card"><svg id="ring" viewBox="0 0 300 300" role="img" aria-label="How full the send buffer is"></svg>
+<div><b>Waiting at the endpoint</b><div class="pk" id="box"></div></div><div><b>Collected by the PC</b><div class="pk" id="got"></div></div></div>
+<div class="card"><div class="row" id="sends"></div>
+<div class="row"><button id="tOpen"></button><button id="tRead"></button><button id="tMode"></button></div>
+<div class="row"><button id="coll" class="go">PC collects one packet</button><button id="clr">Start over</button></div>
+<div class="big" id="nums"></div><ul class="log" id="log" aria-live="polite"></ul></div></div>
+<pre id="code5"></pre>
+<ul class="facts">
+<li><b>Sending can lose data.</b> We cannot make the PC collect. When the buffer is full, <code>transmitBytes()</code> waits at most 5 ms and then gives up, so that a stuck program on the PC cannot stop the main loop.</li>
+<li><b>Receiving does not.</b> A packet is accepted only when 64 bytes fit in the receive buffer. Until then the controller turns the PC away, and the PC keeps the data and tries again.</li>
+<li><b>A full packet is always followed by another,</b> even an empty one. Only a packet shorter than 64 bytes tells the PC that this was everything.</li>
+</ul></div></section>
+
+<section class="band field" id="race"><div class="in"><h2>Changing a packet that is waiting</h2>
+<p>Packets are labelled DATA0, DATA1, DATA0 and so on, so that either side notices a lost or repeated one. When the PC starts an endpoint over at DATA0, the packet that is waiting needs a new label. But the PC may be collecting it at that very moment, so <code>UsbHwEndpoint</code> first takes it back from the controller.</p>
+<div class="row"><button data-m="new" aria-pressed="true">Take it back first, as the driver does</button><button data-m="old" aria-pressed="false">Just change it, to see why not</button></div>
+<label for="when"><b>When does the PC start collecting?</b> <span id="whenT"></span></label>
+<input type="range" id="when" min="-80" max="40" value="-25">
+<div class="tl" id="tl"></div>
+<div class="two"><div id="say6" aria-live="polite"></div><pre id="code6"></pre></div>
+<p>Tested on a Pico W: 37,651 packets were taken back while data was streaming, and 4,969 of them had just been collected. The controller let go within 51 µs every time, and no data was lost or repeated. The driver waits at most 100 µs.</p>
+</div></section>
+
+<section class="band" id="limits"><div class="in"><h2>Limits and known problems</h2>
+<ul class="facts">
+<li>At most 4 ports (<code>K_MAX_PORTS</code>). The controller has room for 7.</li>
+<li>Names are ASCII, and the PC sees the first 31 characters.</li>
+<li>The baud rate has no effect. The PC can set it and read it back, nothing more.</li>
+<li>Without a VBUS pin, a pulled cable looks the same as a suspended bus.</li>
+<li>The first RP2040 chips (B0 and B1) cannot let go of a packet on request (erratum E2), so on those a packet can still go out while it is being taken back.</li>
+<li>An RP2040 plugged into a Raspberry Pi 4 or 400 can hang until the controller is reset (erratum E15). There is no workaround in the driver.</li>
+</ul>
+<h3>Tests</h3>
+<p>The tests in <code>test/usb/</code> run on the PC. They compile the driver unchanged against a simulated USB controller, and <code>fake_host.h</code> plays the part of the PC. <code>code/README.md</code> explains how to build and run them.</p>
+<small>The simulations on this page are simplified models, and the code is shortened to the lines that matter. If this page and the source disagree, the source is right. Start reading in <code>inc/drivers/usb/UsbDevice.h</code>.</small>
+</div></section>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const NAV={overview:'Overview',use:'Using it',start:'Starting up',interrupt:'The interrupt',requests:'Requests',data:'Sending and receiving',race:'Changing a packet',limits:'Limits'};
+$('nav').innerHTML=Object.entries(NAV).map(([k,t])=>`<a href="#${k}">${t}</a>`).join('');
+const show=(el,file,lines,hl=[])=>el.innerHTML=`<div class="f">// ${file}</div>`+lines.map((l,i)=>`<div class="${hl.includes(i)?'h':''}">${esc(l)||' '}</div>`).join('');
+
+/* ---------- journeys ---------- */
+const C={
+tx:['UsbSerialPort.cpp',['void UsbSerialPort::transmitBytes(std::span<uint8_t> bytes) {','    for (uint8_t byte : bytes) {','        waitForTxRoom();','        ...','        tx_ring_buffer_.push(byte);','    }','    sendNextPacketIfPossible();','}']],
+snd:['UsbSerialPort.cpp',['void UsbSerialPort::sendNextPacketIfPossible() {','    ...','    while (count < packet.size() && !tx_ring_buffer_.isEmpty()) {','        packet[count++] = tx_ring_buffer_.pop();','    }','    ...','    tx_endpoint_.send(std::span(packet).first(count));','}']],
+none:['no code of ours runs here',['','']],
+irq:['UsbDevice.cpp',['void UsbDevice::handleInterrupt() {','    const UsbEvents events = hw_.takeEvents();','    ...','        if (events.packetSent(dataEndpoint(i))) {','            ports_[i]->onPacketSent();','        }','        if (events.packetReceived(dataEndpoint(i))) {','            ports_[i]->onPacketReceived();','        }','    ...','    if (events.new_request) {','        handleRequest();','    }','}']],
+sent:['UsbSerialPort.cpp',['void UsbSerialPort::onPacketSent() {','    tx_endpoint_.onComplete();','    sendNextPacketIfPossible();','}']],
+rcv:['UsbSerialPort.cpp',['void UsbSerialPort::onPacketReceived() {','    rx_endpoint_.onComplete();','    for (uint8_t byte : rx_endpoint_.receivedPacket()) {','        ... rx_ring_buffer_.push(byte);','    }','    acceptNextPacketIfRoom();','}']],
+acc:['UsbSerialPort.cpp',['void UsbSerialPort::acceptNextPacketIfRoom() {','    ...','    if (rx_ring_buffer_.freeSpace() >= K_MAX_PACKET_SIZE) {','        rx_endpoint_.receive(K_MAX_PACKET_SIZE);','    }','}']],
+rd:['UsbSerialPort.cpp',['size_t UsbSerialPort::readReceivedBytes(std::span<uint8_t> buffer) {','    ...','        buffer[count++] = rx_ring_buffer_.pop();','    ...','    acceptNextPacketIfRoom();','    return count;','}']],
+hr:['UsbDevice.cpp',['void UsbDevice::handleRequest() {','    const SetupPacket& request = control_.takeRequest();','','    switch (request.request_type & K_REQUEST_TYPE_MASK) {','        case K_REQUEST_TYPE_STANDARD:','            handleStandardRequest(request);','    ...']],
+gd:['UsbDevice.cpp',['void UsbDevice::handleGetDescriptor(const SetupPacket& request) {','    ...','        case K_DESCRIPTOR_TYPE_DEVICE:','            control_.replyWith(device_descriptor_);','            break;','    ...']],
+sn:['UsbControlEndpoint.cpp',['void UsbControlEndpoint::sendNextPacket() {','    if (data_left_.empty()) {','        ...','            out_.receive(0);','            return;','    }','    ...','    in_.send(data_left_.first(length));','}']]};
+const S={
+'Send “hello” to the PC':[
+['you','port','hello','main','The application sends some text','transmitBytes() on the debug port puts the bytes in the port’s own ring buffer.','tx',[1,4]],
+['port','m4i','hello','main','The port hands over a packet','Up to 64 bytes move to endpoint 4 IN, and the controller is told that they are ready. Then transmitBytes() returns.','snd',[6]],
+[null,'m4i','hello','main','The packet waits','Nothing has reached the PC yet, and the main loop carries on with other work. The PC collects when it wants to.','none',[]],
+['m4i','pc','hello','chip','The PC collects it','The PC asks endpoint 4 for data, and the controller answers by itself.','none',[]],
+['wall','dev','4 IN: collected','irq','The interrupt reports it','takeEvents() says what happened. UsbDevice knows which port owns endpoint 4.','irq',[1,3]],
+['dev','port','collected','irq','The port sends the next packet, if any','Its endpoint is free again. Here the buffer is empty, so nothing more happens.','sent',[1,2]]],
+'Receive a command':[
+['pc','m2o','ping','chip','A packet arrives','It goes to endpoint 2 OUT. The controller takes it only because the port had said that it has room.','none',[]],
+['wall','dev','2 OUT: arrived','irq','The interrupt reports it','The same function as for sending, but now a packet was received.','irq',[1,6]],
+['m2o','port','ping','irq','The port stores the bytes','They are copied into the port’s receive buffer.','rcv',[2,3]],
+['port','m2o','ready','irq','The port accepts the next packet','Only if a full packet of 64 bytes still fits. Otherwise the PC has to wait and try again, so nothing is lost.','acc',[2,3]],
+['port','you','ping','main','The application reads it','Later, in the main loop. Reading makes room, so the port may now accept another packet.','rd',[2,4]]],
+'Answer “who are you?”':[
+['pc','m0','who are you?','chip','A request arrives','Requests always go to endpoint 0.','none',[]],
+['wall','dev','new request','irq','The interrupt reports it','A new request is handled after everything else that happened.','irq',[1,10,11]],
+['m0','desk','who are you?','irq','The request is read','takeRequest() reads it and drops whatever was left of the previous one.','hr',[1]],
+['dev','desk','descriptor','irq','UsbDevice picks the answer','Here it is the device descriptor. UsbControlEndpoint only delivers it.','gd',[2,3]],
+['desk','m0','18 bytes','irq','The answer is handed over','In packets of at most 64 bytes. Here one is enough.','sn',[7]],
+['m0','pc','18 bytes','chip','The PC collects the answer','The controller does this by itself.','none',[]],
+['pc','m0','(empty)','chip','The PC confirms','An empty packet ends the request. We were ready for it: after the last piece, UsbControlEndpoint accepts a packet of zero bytes.','sn',[3]]]};
+const RUN={main:'The main loop',irq:'The interrupt',chip:'Only the controller'};
+let sc=Object.keys(S)[0],st=0;
+const mid=(el,b)=>{const r=$(el).getBoundingClientRect();return[r.left-b.left+r.width/2,r.top-b.top+r.height/2,r.width/2,r.height/2]};
+function place(anim){const [f,t,e]=S[sc][st],b=$('stage').getBoundingClientRect(),env=$('env'),w=()=>env.offsetWidth/2,h=()=>env.offsetHeight/2;
+ env.textContent=e;const pos=(el,m)=>{let x=m[0]-w(),y=m[1]+m[3]-2*h()-8;if(el=='pc')y=m[1]-m[3]*.6-h();if(el[0]=='m'){x=m[0]+m[2]-2*w()+10;y=m[1]-h()}return`translate(${Math.max(0,Math.min(b.width-2*w(),x))}px,${y}px)`};
+ const T=mid(t,b),F=f?mid(f,b):null;
+ env.style.transition='none';env.style.transform=anim&&F?pos(f,F):pos(t,T);env.offsetWidth;
+ if(anim&&F){env.style.transition='';env.style.transform=pos(t,T)}
+ let s='';if(F){const edge=(A,B)=>{const dx=B[0]-A[0],dy=B[1]-A[1],k=Math.min(A[2]/Math.abs(dx||1e-9),A[3]/Math.abs(dy||1e-9),1);return[A[0]+dx*k,A[1]+dy*k]};
+  const [x1,y1]=edge(F,T),[x2,y2]=edge(T,F);if(Math.hypot(x2-x1,y2-y1)>10&&!(f=='wall'&&t[0]=='m'))s=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 10 5 0 10z" fill="currentColor"/></marker></defs><path d="M${x1} ${y1}L${x2} ${y2}" stroke="currentColor" stroke-width="4" marker-end="url(#ah)"/>`}
+ $('wire').innerHTML=s}
+function draw1(anim){const a=S[sc],[f,t,,r,h,p,c,hl]=a[st];
+ $('scn').innerHTML=Object.keys(S).map(k=>`<button aria-pressed="${k==sc}">${k}</button>`).join('');[...$('scn').children].forEach((b,i)=>b.onclick=()=>{sc=Object.keys(S)[i];st=0;draw1(1)});
+ document.querySelectorAll('#stage .on').forEach(x=>x.classList.remove('on'));[f,t].forEach(x=>x&&$(x).classList.add('on'));
+ $('who').innerHTML='<b>Runs in</b>'+Object.entries(RUN).map(([k,v])=>`<span class="${k==r?'on':''}">${v}</span>`).join('');
+ $('stT').textContent=h;$('stP').textContent=p;$('cnt').textContent=`Step ${st+1} of ${a.length}`;$('prev').disabled=!st;$('next').textContent=st<a.length-1?'Next step':'Start again';
+ show($('code1'),...C[c],hl);place(anim)}
+$('next').onclick=()=>{st=(st+1)%S[sc].length;draw1(1)};$('prev').onclick=()=>{st--;draw1(1)};
+let stW=0;const ro=new ResizeObserver(()=>{const w=$('stage').offsetWidth;if(w!=stW){stW=w;place(0)}});
+
+show($('codeU'),'main.cpp, shortened',['drivers::usb::UsbSerialPort usb_protocol_port("ServoCore Protocol");','drivers::usb::UsbSerialPort usb_debug_port(','    "ServoCore Debug", WhenNotConnected::queue_latest);','','drivers::usb::UsbDevice usb_device(','    K_USB_CONFIG, {&usb_protocol_port, &usb_debug_port},','    K_USB_VBUS_DETECT_PIN);','','void usbISR() { usb_device.handleInterrupt(); }','','// at start-up','irq_set_exclusive_handler(','    UsbDevice::K_NVIC_INTERRUPT_NUMBER, usbISR);','irq_set_enabled(','    UsbDevice::K_NVIC_INTERRUPT_NUMBER, true);','usb_device.init();','','// from then on, like any serial port','usb_protocol_port.transmitBytes(bytes);']);
+
+/* ---------- ladder ---------- */
+const arrow=d=>`<svg preserveAspectRatio="none" viewBox="0 0 400 14" aria-hidden="true"><path d="${d=='>'?'M0 7H386M380 1l14 6-14 6z':'M400 7H14M20 1 6 7l14 6z'}" stroke="currentColor" stroke-width="3" fill="currentColor"/></svg>`;
+const ladder=(el,rows)=>el.innerHTML='<header><span>PC</span><span>Device</span></header>'+rows.map((r,i)=>`<div class="r ${r.d=='>'?'out':''} ${r.bad?'bad':''} ${i==rows.length-1?'here':''}"><p>${esc(r.t)}</p>${r.d=='*'?'':arrow(r.d)}${r.n?`<small>${esc(r.n)}</small>`:''}</div>`).join('');
+
+/* ---------- start-up ---------- */
+const O={R:'hw_.reset()',E:'enablePortEndpoints()',S:'resetSession()',A:'hw_.announceToHost()'};const REAL=['R','E','S','A'];let ord=[...REAL];
+const judge=()=>{const i=k=>ord.indexOf(k);
+ if(i('A')<i('R'))return['bad','The PC never sees us','We announced ourselves, and then hw_.reset() switched the whole controller off and on again. That also removed the pull-up resistor, which is the “I’m plugged in” signal.'];
+ if(i('S')<i('E'))return['bad','The ports have no endpoints yet','resetSession() clears every port’s endpoints. But the ports only get them in enablePortEndpoints(), so here they point at nothing.'];
+ if(i('E')<i('R'))return['bad','The ports appear, but stay silent','hw_.reset() wipes the chip’s USB memory. The settings from enablePortEndpoints() were in there. Endpoint 0 still works, so the PC finds the device, but the ports’ endpoints are switched off.'];
+ if(i('A')<3)return['bad','It works. By luck.','The PC gives a new device at least a tenth of a second before it talks to it, so the rest is finished in time. But from announceToHost() on, an interrupt may run and use what is not ready yet. That is a bug that shows up once a year.'];
+ return['good','The real order','Start the controller, give the ports their endpoints, clear everything, and only then tell the PC. When the first interrupt can run, everything it uses is ready.']};
+function draw2(){$('ord').innerHTML=ord.map((k,i)=>`<li><code>${O[k]}</code><button aria-label="Move ${O[k]} up" ${i?'':'disabled'}>↑</button><button aria-label="Move ${O[k]} down" ${i<3?'':'disabled'}>↓</button></li>`).join('');
+ [...$('ord').children].forEach((li,i)=>[...li.querySelectorAll('button')].forEach((b,d)=>b.onclick=()=>{const j=i+(d?1:-1);[ord[i],ord[j]]=[ord[j],ord[i]];draw2()}));
+ const o=judge();$('ordOut').innerHTML=`<div class="say ${o[0]}"><b>${o[1]}</b>${o[2]}</div>`}
+$('right').onclick=()=>{ord=[...REAL];draw2()};draw2();
+const H=[
+[{d:'*',t:'init() has just returned'},{},'The pull-up is on, so the PC can notice us. isConfigured() is still false: nobody has talked to us yet.'],
+[{d:'>',t:'Bus reset',n:'“start from zero”'},{ad:0,cf:0,op:0},'The PC holds both wires low. The interrupt calls resetSession(): address 0, not configured, no packets waiting.'],
+[{d:'>',t:'Who are you?',n:'GET_DESCRIPTOR, sent to address 0'},{},'A new device always answers at address 0.'],
+[{d:'<',t:'The device descriptor',n:'18 bytes'},{},'Vendor and product number, and how many configurations we have.'],
+[{d:'>',t:'You are number 5 from now on',n:'SET_ADDRESS'},{},'We confirm first, still from address 0. Only when the PC has collected the confirmation does onRequestConfirmed() switch the address.'],
+[{d:'<',t:'Confirmed',n:'empty packet, still from address 0'},{ad:5},'Now the address is 5. Had it switched earlier, the PC would have waited at address 0 for a confirmation that never came.'],
+[{d:'<',t:'The configuration descriptor',n:'141 bytes for two ports, in 3 packets'},{},'The PC asked what we can do. Answer: two serial ports, and which endpoints they use.'],
+[{d:'>',t:'Use configuration 1',n:'SET_CONFIGURATION'},{cf:1},'Now isConfigured() is true, and each port accepts its first packet with acceptNextPacketIfRoom(). The COM ports appear on the PC.'],
+[{d:'>',t:'A program opened the debug port',n:'SET_CONTROL_LINE_STATE, with DTR on'},{op:1},'setOpen(true). Now isConnected() is true, and text that was queued starts to flow.']];
+let h2=0,rows2,dv;const reset2=()=>{h2=0;rows2=[H[0][0]];dv={ad:0,cf:0,op:0}};reset2();let say2=H[0][2];
+function drawH(){ladder($('lad2'),rows2);$('chips2').innerHTML=`<span class="${dv.ad?'t':''}">address ${dv.ad}</span><span class="${dv.cf?'t':''}">configured: ${dv.cf?'yes':'no'}</span><span class="${dv.op?'t':''}">debug port connected: ${dv.op?'yes':'no'}</span>`;$('say2').textContent=say2;$('n2').textContent=h2<H.length-1?'Next step':'Start again'}
+$('n2').onclick=()=>{if(h2==H.length-1){reset2();say2=H[0][2]}else{h2++;rows2.push(H[h2][0]);Object.assign(dv,H[h2][1]);say2=H[h2][2]}drawH()};
+$('rst2').onclick=()=>{const was=dv.ad||dv.cf||dv.op;h2=1;rows2=[{d:'*',t:'...whatever came before'},H[1][0]];dv={ad:0,cf:0,op:0};say2=(was?'Everything is gone: address, configuration, open port. ':'Nothing to lose yet. ')+'A bus reset means a new conversation, so resetSession() runs here exactly as it did in init(). The PC now has to introduce itself again.';drawH()};drawH();
+
+/* ---------- interrupt ---------- */
+const E={br:'Bus reset',su:'The bus was suspended',re:'The bus resumed',c0:'Endpoint 0: our packet was collected',a2:'Endpoint 2: a packet arrived',c4:'Endpoint 4: our packet was collected',nq:'A new request on endpoint 0'};
+let ev=new Set(['c0','c4','nq']),of='last';
+const code3=['const UsbEvents events = hw_.takeEvents();','','if (events.vbus_lost || events.bus_reset) resetSession();','if (events.suspended) suspended_ = true;','if (suspended_ && (events.resumed || events.new_request)) {','    suspended_ = false;','    ... port->startSending();','}','if (events.packetSent(0)) ... control_.onPacketSent();','if (events.packetReceived(0)) ... control_.onPacketReceived();','','for each port:','    if (events.packetSent(...))     port->onPacketSent();','    if (events.packetReceived(...)) port->onPacketReceived();','','// Last: the finished packets above belong to','// the previous request.','if (events.new_request) handleRequest();'];
+function draw3(){$('evs').innerHTML=Object.entries(E).map(([k,v])=>`<button data-k="${k}" aria-pressed="${ev.has(k)}">${v}</button>`).join('');
+ [...$('evs').children].forEach(b=>b.onclick=()=>{const k=b.dataset.k;ev.has(k)?ev.delete(k):ev.add(k);draw3()});
+ document.querySelectorAll('[data-o]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.o==of));
+ const has=k=>ev.has(k),r=[],hl=[0],add=(l,t)=>{hl.push(l);r.push(t)};
+ const q=()=>add(17,'<code>handleRequest()</code>: read the new request and start answering it.');
+ if(of=='first'&&has('nq'))q();
+ if(has('br'))add(2,'<code>resetSession()</code>: forget address, configuration and all waiting packets.');
+ if(has('su'))add(3,'Remember that the bus is suspended. Ports now count as not connected.');
+ if(has('su')&&(has('re')||has('nq'))){hl.push(4,5,6);r.push('Awake again: every port may send. '+(has('re')?'':'A request proves that the bus is active.'))}
+ else if(has('re'))add(4,'Woke up. Nothing to do unless we were suspended before.');
+ if(has('c0'))add(8,has('br')?'The reset has already ended that request, so nothing happens.':'The current request goes on: send the next piece of the answer, or finish.');
+ if(has('a2'))add(13,has('br')?'The reset has just cleared endpoint 2, so the first port finds nothing.':'The first port stores the bytes and accepts the next packet if it has room.');
+ if(has('c4'))add(12,has('br')||(has('su')&&!has('re')&&!has('nq'))?'The second port is not connected now, so it sends nothing.':'The second port sends its next packet, if it has one.');
+ if(of=='last'&&has('nq'))q();
+ $('runs').innerHTML=r.map(x=>`<li>${x}</li>`).join('')||'<li>Nothing happened, so nothing to do.</li>';
+ let s='';if(of=='first'&&has('nq')&&has('br'))s='<div class="say bad"><b>The new answer is thrown away</b>The request came after the reset. Answering first and resetting afterwards wipes the answer the PC is waiting for.</div>';
+ else if(has('nq')&&has('c0')&&!has('br'))s=of=='first'?'<div class="say bad"><b>The new answer gets mixed up</b>UsbControlEndpoint has already started on the new request. The collected packet was the last one of the old answer, but it is taken for the first packet of the new one, and the next piece goes out too early.</div>':'<div class="say good"><b>The previous request first</b>The collected packet belonged to it. It is finished before the new request is read.</div>';
+ else if(of=='first')s='<div class="say"><b>No harm this time</b>The order only matters when a new request comes together with a finished packet on endpoint 0, or with a bus reset.</div>';
+ $('evSay').innerHTML=s;show($('code3'),'UsbDevice::handleInterrupt(), shortened',code3,hl)}
+document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{of=b.dataset.o;draw3()});draw3();
+
+/* ---------- requests: same rules as UsbControlEndpoint ---------- */
+const Q=[
+{t:'What can you do? (141 bytes, asks for up to 255)',k:'in',n:141,w:255,why:'64 + 64 + 13. The last packet is short, and that marks the end.'},
+{t:'Who are you? (18 bytes, asks for up to 64)',k:'in',n:18,w:64,why:'One packet is enough. It is shorter than 64 bytes, so the PC knows that was all.'},
+{t:'Only the first 9 bytes of that',k:'in',n:141,w:9,why:'The answer is cut to the length the PC asked for. It reads the total length from those 9 bytes and then asks again for everything.'},
+{t:'A name of 31 characters (exactly 64 bytes)',k:'in',n:64,w:255,why:'A full packet says that more may follow. The PC asked for 255 bytes and got 64, so an empty packet has to say that this was all.'},
+{t:'Your address is now 5',k:'set',why:'The confirmation still goes out from the old address, because that is where the PC waits for it. onRequestConfirmed() then sets the new one.'},
+{t:'Use 9600 baud (7 bytes from the PC)',k:'out',n:7,why:'Here the PC sends the data, so we confirm. The setting is stored and can be read back.'},
+{t:'Use a baud rate, but only 3 bytes of it',k:'out',n:3,bad:1,why:'This setting is always 7 bytes. It is refused instead of guessed.'},
+{t:'A request we do not support',k:'no',bad:1,why:'rejectRequest() answers with a STALL. It lasts until the next request.'}];
+const model=q=>{const r=[{d:'>',t:'The request',n:'8 bytes, always DATA0'}];let c=0;
+ if(q.k=='in'){let left=Math.min(q.n,q.w),empty=left<q.w&&left%64==0,p=1;while(left>0||empty){if(!left)empty=false;const s=Math.min(left,64);r.push({d:'<',t:s?`${s} bytes of the answer`:'Empty: “that was all”',n:'DATA'+p});p^=1;left-=s;c++}r.push({d:'>',t:'Confirmed',n:'empty, DATA1'})}
+ else{if(q.k=='out')r.push({d:'>',t:`${q.n} bytes from the PC`,n:'DATA1'});if(q.bad)r.push({d:'<',t:'STALL: refused',bad:1});else{r.push({d:'<',t:'Confirmed',n:'empty, DATA1'});c++}}return[r,c]};
+let q4=0;
+$('req').innerHTML=Q.map((q,i)=>`<option value="${i}" ${i==q4?'selected':''}>${q.t}</option>`).join('');
+const code4=['void UsbControlEndpoint::replyWith(std::span<const uint8_t> data) {','    ...','    data_left_ = data.first(min(data.size(), request_.length));','    // The host knows the data is over when it has all it asked','    // for, or when a packet is shorter than 64 bytes.','    needs_empty_packet_ = (data_left_.size() < request_.length)','                       && (data_left_.size() % K_MAX_PACKET_SIZE == 0);','    sendNextPacket();','}','','void acceptRequest();   // an empty packet: confirmed','void rejectRequest();   // a STALL: not supported'];
+function draw4(){const q=Q[q4],[r,c]=model(q);ladder($('lad4'),r);
+ $('say4').innerHTML=`<div class="say"><b>${c?`${c} ${c==1?'packet':'packets'} from the device`:'Refused'}</b>${q.why}</div>`;
+ show($('code4'),'UsbControlEndpoint, shortened',code4,q.k=='in'?[2,5,6]:q.bad?[11]:[10])}
+$('req').onchange=e=>{q4=+e.target.value;draw4()};draw4();
+
+/* ---------- sending: same rules as UsbSerialPort ---------- */
+const CAP=255;let P;
+const fresh=()=>P={ring:0,head:0,box:null,empty:0,open:1,read:1,latest:P?.latest??0,got:[],n:0,lost:0,wait:0,late:0,log:['The port is open and the PC program is reading.']};
+const say=t=>P.log.unshift(t);
+const next=()=>{if(!P.open||P.box!==null||(!P.ring&&!P.empty))return;const c=Math.min(P.ring,64);P.ring-=c;P.empty=c==64;P.box=c;P.late=0};
+const collect=()=>{if(P.box===null)return 0;P.got.push(P.box);P.n+=P.box;P.box=null;next();return 1};
+function send(n){let kept=0,lost=0,waited=0,over=0,col=0;
+ for(let i=0;i<n;i++){
+  while(P.open&&P.ring==CAP){if(P.box===null){next();continue}if(P.read){collect();col++;continue}if(!P.late){P.late=1;waited=1;P.wait+=5}break}
+  if(!P.open&&!P.latest){lost=n-i;break}
+  if(P.ring==CAP){if(P.latest){over++;P.head++}else{lost=n-i;break}}else P.ring++;
+  P.head++;kept++}
+ next();P.lost+=lost+over;
+ say(`Send ${n}: `+[!P.open&&!P.latest?'the port is not open, so all of it is dropped':'',waited?'the buffer was full, so the main loop waited 5 ms and then gave up':'',col?`the buffer was full, so the main loop waited while the PC collected ${col} ${col==1?'packet':'packets'}`:'',P.open||P.latest?`${kept} bytes queued`:'',over?`${over} older bytes overwritten`:'',lost&&(P.open||P.latest)?`${lost} bytes dropped`:''].filter(Boolean).join('; ')+'.');draw5()}
+const code5=['// waitForTxRoom(): wait for the PC, but not forever','if (time_us_32() - tx_packet_started_at_us_ >= K_TX_TIMEOUT_US) return;   // 5 ms','','// sendNextPacketIfPossible(): was the last packet exactly full?','tx_needs_empty_packet_ = (count == packet.size());','','// setOpen(false)','if (when_not_connected_ == WhenNotConnected::drop) tx_ring_buffer_.clear();'];
+function draw5(){const f=P.ring/CAP,a=x=>[150+110*Math.sin(x*2*Math.PI),150-110*Math.cos(x*2*Math.PI)],hd=(P.head%CAP)/CAP,tl=hd-f,[x1,y1]=a(tl),[x2,y2]=a(hd);
+ $('ring').innerHTML=`<circle cx="150" cy="150" r="110" fill="none" stroke="var(--line)" stroke-width="46"/><circle cx="150" cy="150" r="110" fill="none" stroke="var(--bg)" stroke-width="41"/>`+(f>=1?'<circle cx="150" cy="150" r="110" fill="none" stroke="var(--red)" stroke-width="41"/>':f?`<path d="M${x1} ${y1}A110 110 0 ${f>.5?1:0} 1 ${x2} ${y2}" fill="none" stroke="var(--blue)" stroke-width="41"/>`:'')+`<text x="150" y="152" text-anchor="middle" fill="var(--ink)" font-size="52" font-weight="700" font-family="system-ui,Segoe UI,sans-serif">${P.ring}</text><text x="150" y="178" text-anchor="middle" fill="var(--ink)" font-size="17">of 255 bytes waiting</text>`;
+ const pk=n=>`<span>${n||'0, empty'}</span>`;$('box').innerHTML=P.box===null?'<small>nothing</small>':pk(P.box);$('got').innerHTML=P.got.slice(-14).map(pk).join('')||'<small>nothing yet</small>';
+ $('sends').innerHTML='<b>The application sends</b>'+[5,64,100,300].map(n=>`<button>${n} bytes</button>`).join('');[...$('sends').querySelectorAll('button')].forEach((b,i)=>b.onclick=()=>send([5,64,100,300][i]));
+ $('tOpen').textContent=P.open?'Close the port':'Open the port';$('tRead').textContent=P.read?'Program stops reading':'Program reads again';$('tMode').textContent=P.latest?'Mode: queue_latest':'Mode: drop';$('tRead').disabled=!P.open;$('coll').disabled=P.box===null||!P.read;
+ $('nums').innerHTML=`<div><b>${P.n}</b>bytes arrived</div><div><b>${P.lost}</b>bytes lost</div><div><b>${P.wait} ms</b>spent waiting in vain</div>`;
+ $('log').innerHTML=P.log.slice(0,8).map(x=>`<li>${esc(x)}</li>`).join('');
+ show($('code5'),'UsbSerialPort.cpp, the lines behind this',code5,P.late?[1]:!P.open?[7]:P.empty?[4]:[])}
+$('coll').onclick=()=>{const b=P.box;collect();say(b==64&&P.box===0?'A full packet was collected. An empty one follows, to say that was all.':`The PC collected ${b} bytes.`);draw5()};
+$('clr').onclick=()=>{fresh();draw5()};
+$('tOpen').onclick=()=>{P.open^=1;if(P.open){P.read=1;P.late=0;const r=P.ring;next();say(r?`Opened: ${r} queued bytes start to flow.`:'Opened: nothing was waiting.')}else if(!P.latest){const r=P.ring;P.ring=0;P.lost+=r;say(`Closed: ${r} waiting bytes thrown away, so that the next program does not get half an old answer.`)}else say('Closed: the buffer keeps the newest bytes for the next program.');draw5()};
+$('tRead').onclick=()=>{P.read^=1;say(P.read?'The program reads again.':'The program still has the port open, but has stopped reading.');draw5()};
+$('tMode').onclick=()=>{P.latest^=1;fresh();say(P.latest?'New port in mode queue_latest, like the debug port.':'New port in mode drop, like the protocol port.');draw5()};
+fresh();draw5();
+
+/* ---------- changing a packet ---------- */
+let m6='new';const D=50;
+const old6=['// not what the driver does','*buffer_control_ = *buffer_control_ & ~USB_BUF_CTRL_DATA1_PID;','next_packet_is_data1_ = busy_;'],new6=['const uint32_t old_control = takeBufferFromController();','const bool still_waiting = ... (old_control & USB_BUF_CTRL_AVAIL) != 0;','...','next_packet_is_data1_ = false;','if (still_waiting) {','    // The packet is still waiting, so it becomes the DATA0 one.','    giveBufferToController(...);','}'];
+function draw6(){const t=+$('when').value,x=v=>(v+85)/185*100,o=m6=='old';
+ document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m==m6));
+ $('whenT').textContent=t<0?`${-t} µs before we change it`:t?`${t} µs after we change it`:'exactly when we change it';
+ const fin=t+D,c=fin<0?0:fin==0?1:t<=0?2:3,w=!o&&c==2?fin:0,ps=!o&&t>0&&t<4?4:t;
+ $('tl').innerHTML=`<div style="left:${x(ps)}%;width:${D/185*100}%;top:16px;height:32px;background:var(--blue);color:var(--onblue);padding:4px 8px;overflow:hidden;white-space:nowrap">PC collects</div><div style="left:${x(0)}%;width:${Math.max(.8,(w+(o?0:2))/185*100)}%;top:58px;height:32px;background:var(--red)"></div><div style="left:calc(${x(0)}% + ${w/185*100}% + 14px);top:63px">${o?'we change it':w?`we wait ${w} µs`:'we take it back'}</div><div style="left:8px;bottom:2px;font-weight:400">time →</div>`;
+ const R=o?[['bad','The next packet is lost','The PC had already collected the packet, but the interrupt had not reported it yet. The endpoint thinks it is still waiting and labels the next one DATA1. The PC expects DATA0, takes it for a repeat and throws it away.'],['bad','Sent twice','The rarest case: the packet left between our read and our write. We write back “still waiting”, and the PC gets it again.'],['bad','Changed while it is being sent','The controller is sending this packet while we rewrite its label. What happens then is not defined.'],['good','Fine this time','The PC had not started yet, so the change went through. This is by far the most common case, so the problem is easy to miss.']]:
+ [['good','Already gone, and we know it','The controller says the packet has left. We leave it alone, and the next one is DATA0.'],['good','Already gone, and we know it','Once the controller has let go, nothing can change unnoticed.'],['good',`We wait ${w} µs, then look`,'The controller finishes this packet first and then lets go. We read what really happened: it has left, so the next one is DATA0.'],['good','Still waiting','The controller lets go at once. While we hold it, the PC is told “not now” and tries again. We relabel the packet DATA0 and put it back.']];
+ const r=R[c];$('say6').innerHTML=`<div class="say ${r[0]}"><b>${r[1]}</b>${r[2]}</div>`;
+ show($('code6'),'UsbHwEndpoint::restartAtData0(), shortened',o?old6:new6,o?[[2],[1],[1],[1]][c]:c==3?[0,1,6]:[0,1,3])}
+$('when').oninput=draw6;document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{m6=b.dataset.m;draw6()});draw6();
+
+draw1(0);ro.observe($('stage'));
+}
+</script></body></html>
