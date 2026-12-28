@@ -352,4 +352,4 @@ interactive examples. GitHub shows only its source, so open the file in a browse
 
 ### Header files
 
-Start every header with `#pragma once`. Do not use `#ifndef` include guards.
+Use `#pragma once` instead of traditional `#ifndef`/`#define` include guards.
