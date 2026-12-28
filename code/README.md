@@ -349,3 +349,7 @@ interactive examples. GitHub shows only its source, so open the file in a browse
 | Enum members            | `snake_case`                      | `timed_out`                 |
 | Files (single class)    | matches class name                | `SlaveHandler.cpp`          |
 | Files (broader/utility) | `snake_case`                      | `serialize_deserialize.cpp` |
+
+### Header files
+
+Start every header with `#pragma once`. Do not use `#ifndef` include guards.
