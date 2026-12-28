@@ -1,30 +1,19 @@
 #pragma once
 
-#include <span>
-
 #include "parameter_system/common.h"
-#include "protocol/commands/internal/op_codes.h"
-#include "serial_communication_framework/command_interface.h"
+#include "protocol/commands/internal/app_command.h"
 
 namespace protocol::commands {
 
-struct GetParamMetadataRequest : serial_communication_framework::commands::RequestBase {
+struct GetParamMetadataRequest {
     parameter_system::ParameterID parameter_id;
-
-    ParsingError       deserialize(std::span<uint8_t> bytes) override;
-    std::span<uint8_t> serialize(std::span<uint8_t> target_buffer) override;
 };
 
-struct GetParamMetadataResponse : serial_communication_framework::commands::ResponseBase {
+struct GetParamMetadataData {
     parameter_system::ParameterMetaData meta_data;
-
-    ParsingError       deserialize(std::span<uint8_t> bytes) override;
-    std::span<uint8_t> serialize(std::span<uint8_t> target_buffer) override;
 };
 
-using GetParamMetadata =
-    serial_communication_framework::commands::Command<GetParamMetadataRequest, GetParamMetadataResponse,
-                                                      static_cast<uint8_t>(
-                                                          internal::OperationCodes::get_parameter_metadata)>;
+using GetParamMetadata = internal::AppCommand<GetParamMetadataRequest, GetParamMetadataData,
+                                              internal::OperationCodes::get_parameter_metadata>;
 
 }  // namespace protocol::commands

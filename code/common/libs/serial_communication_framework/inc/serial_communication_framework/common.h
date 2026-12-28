@@ -1,34 +1,29 @@
 #pragma once
 
-#include "packets.h"
-#include "utils/StaticList.h"
+#include <cstddef>
+#include <cstdint>
 
 namespace serial_communication_framework {
 
-enum class ResponseCode : uint8_t {
+/// Sent in the header of every response. Tells only whether the slave could run the command: what the command itself
+/// resulted in is part of the response data, and up to the application.
+enum class ResponseStatus : uint8_t {
     ok                     = 0x00,
+    unknown_operation_code = 0x01,
+    protocol_mismatch      = 0x02,  // master and slave have different versions of the command's structs
+    malformed_request      = 0x03,  // slave could not deserialize master's request payload
+};
 
-    // ############# COMMAND HANDLERS SHOULD NOT RETURN THESE #############
-    // ## THESE ARE MEANT TO BE RETURNED AUTOMATICALLY IF AN ERROR OCCURS #
-    timed_out              = 0x01,
-    corrupted              = 0x02,  // crc matching failed
-    unknown_operation_code = 0x03,
-    malformed_response     = 0x04,  // master could not deserialize slave's response payload
-    malformed_request      = 0x05,  // slave could not deserialize master's request payload
+/// Why the master did not get a usable response
+enum class CommunicationError : uint8_t {
+    timed_out,
+    corrupted_response,  // crc matching failed
+    malformed_response,  // master could not deserialize slave's response
 
-    FIRST_INTERNAL         = timed_out,
-    LAST_INTERNAL          = malformed_request,
-    // ####################################################################
-
-    // Something weird happened on the slave side, not directly in any way responsible to what master requested
-    unexpected_local_error = LAST_INTERNAL + 1,
-
-    invalid_id             = LAST_INTERNAL + 2,
-    out_of_bounds          = LAST_INTERNAL + 3,
-    type_mismatch          = LAST_INTERNAL + 4,
-    forbidden              = LAST_INTERNAL + 5,
-
-    unset_default_value    = 0xFF,
+    // The slave answered, but did not run the command. See ResponseStatus
+    unknown_operation_code,
+    protocol_mismatch,
+    malformed_request,
 };
 
 struct PacketCounters {

@@ -2,98 +2,48 @@
 
 #include <concepts>
 #include <cstdint>
-#include <span>
-#include <type_traits>
 
-#include "serial_communication_framework/common.h"
+#include "serial_communication_framework/command_hash.h"
 #include "serial_communication_framework/packets.h"
+#include "serial_communication_framework/payload_serialization.h"
 
 namespace serial_communication_framework::commands {
 
-enum class ParsingError {
-    no_error,
+/// For a command that needs no data in its request
+struct EmptyRequest {};
 
-    payload_missing_bytes,
-    payload_does_not_fit,
-    string_missing_null_termination,
-};
+/// For a command whose answer already says everything
+struct EmptyResponse {};
 
-//
-//
-//
-//
-//
-
-struct RequestBase {
-    using ParsingError                                                     = commands::ParsingError;
-
-    virtual ~RequestBase()                                                 = default;
-
-    virtual ParsingError       deserialize(std::span<uint8_t> bytes)       = 0;
-    virtual std::span<uint8_t> serialize(std::span<uint8_t> target_buffer) = 0;
-};
-
-struct ResponseBase {
-    using ParsingError                                                     = commands::ParsingError;
-
-    virtual ~ResponseBase()                                                = default;
-
-    virtual ParsingError       deserialize(std::span<uint8_t> bytes)       = 0;
-    virtual std::span<uint8_t> serialize(std::span<uint8_t> target_buffer) = 0;
-    explicit                   operator bool() const { return response_code == ResponseCode::ok; }
-
-    ResponseCode response_code = ResponseCode::unset_default_value;
-};
-
-//
-//
-//
-//
-//
-
-struct EmptyResponse final : ResponseBase {
-    std::span<uint8_t> serialize(std::span<uint8_t> target_buffer) override { return target_buffer.subspan(0, 0); }
-
-    ParsingError deserialize(std::span<uint8_t> bytes) override { return ParsingError::no_error; }
-};
-
-struct EmptyRequest final : RequestBase {
-    ParsingError       deserialize(std::span<uint8_t> bytes) override { return ParsingError::no_error; }
-    std::span<uint8_t> serialize(std::span<uint8_t> target_buffer) override { return target_buffer.subspan(0, 0); }
-};
-
-//
-//
-//
-//
-//
-
-template <typename T>
-concept DerivedRequestType = std::derived_from<T, RequestBase>;
-
-template <typename T>
-concept DerivedResponseType = std::derived_from<T, ResponseBase>;
-
-template <DerivedRequestType T_Request, DerivedResponseType T_Response, uint8_t OpCode>
+/**
+ * @brief Ties together the operation code, the request and the response of a command.
+ *
+ * Requests and responses are plain structs. What they can hold is described in payload_serialization.h
+ */
+template <typename T_Request, typename T_Response, uint8_t OpCode>
 struct Command {
-    using Request                      = T_Request;
-    using Response                     = T_Response;
+    static_assert(maxSerializedSize<T_Request>() <= RequestPacket::K_PAYLOAD_MAX_SIZE,
+                  "The largest possible request does not fit in a packet");
+    static_assert(maxSerializedSize<T_Response>() <= ResponsePacket::K_PAYLOAD_MAX_SIZE,
+                  "The largest possible response does not fit in a packet");
 
-    static constexpr uint8_t K_OP_CODE = OpCode;
+    using Request                          = T_Request;
+    using Response                         = T_Response;
+
+    static constexpr uint8_t     K_OP_CODE = OpCode;
+    static constexpr CommandHash K_HASH    = calculateCommandHash<T_Request, T_Response>();
 
     // THIS STRUCT IS NOT MEANT TO BE INSTANTIATED
     // AND INSTEAD JUST SERVES AS A META TYPE FOR OPCODE, REQUEST AND RESPONSE TYPE
-    Command()                          = delete;
+    Command()                              = delete;
 };
 
 template <typename T>
-concept CommandType =
-    requires {
-        typename T::Request;
-        typename T::Response;
-        { T::K_OP_CODE } -> std::convertible_to<uint8_t>;
-    } && DerivedRequestType<typename T::Request> && DerivedResponseType<typename T::Response> &&
-    (!std::is_abstract_v<typename T::Request>) && (!std::is_abstract_v<typename T::Response>);
-;
+concept CommandType = requires {
+    typename T::Request;
+    typename T::Response;
+    { T::K_OP_CODE } -> std::convertible_to<uint8_t>;
+    { T::K_HASH } -> std::convertible_to<CommandHash>;
+};
 
 }  // namespace serial_communication_framework::commands

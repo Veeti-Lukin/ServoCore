@@ -1,6 +1,7 @@
 #include "protocol_handlers.h"
 
-#include <cstring>
+#include <array>
+#include <span>
 
 #include "parameter_system/ParameterDatabase.h"
 #include "parameter_system/common.h"
@@ -9,109 +10,82 @@ extern parameter_system::ParameterDatabase parameter_database;
 
 namespace protocol_handlers {
 
-protocol::commands::ReadParamValueResponse readParamValue(const protocol::commands::ReadParamValueRequest& request) {
-    protocol::commands::ReadParamValueResponse response;
+using protocol::ParameterValueBytes;
+using protocol::ResultCode;
 
+protocol::commands::ReadParamValue::Response readParamValue(
+    const protocol::commands::ReadParamValue::Request& request) {
     parameter_system::ParameterDefinition* param = parameter_database.getParameterDefinitionById(request.parameter_id);
-    // Parameter not found
-    if (param == nullptr) {
-        response.response_code = serial_communication_framework::ResponseCode::invalid_id;
-        return response;
-    }
+    if (param == nullptr) return {.result_code = ResultCode::invalid_id};
 
     // Sanity check that type master and firmware has for the parameter is the same. Could drift if master has a stale
     // build of control_api for example
     if (param->getMetaData().value_type != request.expected_value_type) {
-        response.response_code = serial_communication_framework::ResponseCode::type_mismatch;
-        return response;
+        return {.result_code = ResultCode::type_mismatch};
     }
 
-    parameter_system::ReadWriteResult reading_result =
-        param->getValueRaw({response.raw_bytes, response.K_RAW_BUFF_SIZE}, &response.valid_byte_count);
-    if (reading_result != parameter_system::ReadWriteResult::ok) {
+    std::array<uint8_t, sizeof(uint64_t)> value{};
+    size_t                                value_size = 0;
+    if (param->getValueRaw(value, &value_size) != parameter_system::ReadWriteResult::ok) {
         // TODO, probably should handle these somehow
-        response.response_code = serial_communication_framework::ResponseCode::unexpected_local_error;
-        return response;
+        return {.result_code = ResultCode::unexpected_local_error};
     }
 
-    response.response_code = serial_communication_framework::ResponseCode::ok;
-    return response;
+    return {.result_code = ResultCode::ok,
+            .data        = {.value = ParameterValueBytes(std::span<uint8_t>(value).first(value_size))}};
 }
 
-protocol::commands::EmptyResponse writeParamValue(const protocol::commands::WriteParamValueRequest& request) {
-    protocol::commands::EmptyResponse response;
-
+protocol::commands::WriteParamValue::Response writeParamValue(
+    const protocol::commands::WriteParamValue::Request& request) {
     parameter_system::ParameterDefinition* param = parameter_database.getParameterDefinitionById(request.parameter_id);
-    // Parameter not found
-    if (param == nullptr) {
-        response.response_code = serial_communication_framework::ResponseCode::invalid_id;
-        return response;
-    }
+    if (param == nullptr) return {.result_code = ResultCode::invalid_id};
 
     // Sanity check that type master and firmware has for the parameter is the same. Could drift if master has a stale
     // build of control_api for example
     if (param->getMetaData().value_type != request.expected_value_type) {
-        response.response_code = serial_communication_framework::ResponseCode::type_mismatch;
-        return response;
+        return {.result_code = ResultCode::type_mismatch};
     }
 
-    parameter_system::ReadWriteResult writing_result =
-        param->setValueRaw({const_cast<uint8_t*>(request.raw_bytes), request.valid_byte_count});
-
-    if (writing_result == parameter_system::ReadWriteResult::not_allowed) {
-        response.response_code = serial_communication_framework::ResponseCode::forbidden;
-        return response;
+    ParameterValueBytes value = request.value;
+    switch (param->setValueRaw({value.data(), value.size()})) {
+        case parameter_system::ReadWriteResult::ok:
+            return {.result_code = ResultCode::ok};
+        case parameter_system::ReadWriteResult::not_allowed:
+            return {.result_code = ResultCode::forbidden};
+        default:
+            // TODO, probably should handle these somehow
+            return {.result_code = ResultCode::unexpected_local_error};
     }
-    if (writing_result != parameter_system::ReadWriteResult::ok) {
-        // TODO, probably should handle these somehow
-        response.response_code = serial_communication_framework::ResponseCode::unexpected_local_error;
-        return response;
-    }
-
-    response.response_code = serial_communication_framework::ResponseCode::ok;
-    return response;
 }
 
-protocol::commands::GetParamMetadataResponse getParamMetaData(
-    const protocol::commands::GetParamMetadataRequest& request) {
-    protocol::commands::GetParamMetadataResponse response;
-
+protocol::commands::GetParamMetadata::Response getParamMetaData(
+    const protocol::commands::GetParamMetadata::Request& request) {
     parameter_system::ParameterDefinition* param = parameter_database.getParameterDefinitionById(request.parameter_id);
-    // Parameter not found
-    if (param == nullptr) {
-        response.response_code = serial_communication_framework::ResponseCode::invalid_id;
-        return response;
-    }
+    if (param == nullptr) return {.result_code = ResultCode::invalid_id};
 
-    response.meta_data     = param->getMetaData();
-    response.response_code = serial_communication_framework::ResponseCode::ok;
-
-    return response;
+    return {.result_code = ResultCode::ok, .data = {.meta_data = param->getMetaData()}};
 }
 
-protocol::commands::GetRegisteredParamIdsResponse getParamIds(const protocol::commands::EmptyRequest& request) {
+protocol::commands::GetRegisteredParamIds::Response getParamIds(
+    const protocol::commands::GetRegisteredParamIds::Request& request) {
     (void)request;  // unused
 
-    protocol::commands::GetRegisteredParamIdsResponse response;
+    protocol::commands::GetRegisteredParamIds::Response response;
 
     for (size_t i = 0; i < parameter_database.getAmountOfRegisteredParameters(); i++) {
-        ASSERT_WITH_MESSAGE(!response.ids.full(), "Too many registered parameters for response buffer");
+        ASSERT_WITH_MESSAGE(!response.data.ids.full(), "Too many registered parameters for response buffer");
 
         parameter_system::ParameterDefinition* param = parameter_database.getParameterDefinitionByIndex(i);
-        response.ids.pushBack(param->getMetaData().id);
+        response.data.ids.pushBack(param->getMetaData().id);
     }
 
-    response.response_code = serial_communication_framework::ResponseCode::ok;
-
+    response.result_code = ResultCode::ok;
     return response;
 }
 
-protocol::commands::EmptyResponse ping(const protocol::commands::EmptyRequest& request) {
+protocol::commands::Ping::Response ping(const protocol::commands::Ping::Request& request) {
     (void)request;  // unused
-
-    protocol::commands::EmptyResponse response;
-    response.response_code = serial_communication_framework::ResponseCode::ok;
-    return response;
+    return {};
 }
 
 }  // namespace protocol_handlers

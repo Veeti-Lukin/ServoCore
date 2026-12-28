@@ -1,16 +1,16 @@
 #pragma once
 
 #include "protocol/commands.h"
-#include "serial_communication_framework/SlaveHandler.h"
 
 namespace protocol_handlers {
 
-protocol::commands::ReadParamValueResponse   readParamValue(const protocol::commands::ReadParamValueRequest& request);
-protocol::commands::EmptyResponse            writeParamValue(const protocol::commands::WriteParamValueRequest& request);
-protocol::commands::GetParamMetadataResponse getParamMetaData(
-    const protocol::commands::GetParamMetadataRequest& request);
-
-protocol::commands::GetRegisteredParamIdsResponse getParamIds(const protocol::commands::EmptyRequest& request);
-protocol::commands::EmptyResponse                 ping(const protocol::commands::EmptyRequest& request);
+protocol::commands::ReadParamValue::Response readParamValue(const protocol::commands::ReadParamValue::Request& request);
+protocol::commands::WriteParamValue::Response writeParamValue(
+    const protocol::commands::WriteParamValue::Request& request);
+protocol::commands::GetParamMetadata::Response getParamMetaData(
+    const protocol::commands::GetParamMetadata::Request& request);
+protocol::commands::GetRegisteredParamIds::Response getParamIds(
+    const protocol::commands::GetRegisteredParamIds::Request& request);
+protocol::commands::Ping::Response ping(const protocol::commands::Ping::Request& request);
 
 }  // namespace protocol_handlers

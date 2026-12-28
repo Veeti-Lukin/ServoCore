@@ -1,7 +1,5 @@
 #include "control_api/Device.h"
 
-#include <cstring>
-
 #include "parameter_system/common.h"
 
 namespace servo_core_control_api {
@@ -9,37 +7,32 @@ Device::~Device() {}
 
 uint8_t Device::getId() { return device_id_; }
 
-utils::StaticList<ParameterID, parameter_system::K_MAX_PARAMETER_ID> Device::fetchRegisteredParamIds() {
-    using serial_communication_framework::ResponseCode;
+decltype(protocol::commands::GetRegisteredParamIdsData::ids) Device::fetchRegisteredParamIds() {
+    using protocol::commands::GetRegisteredParamIds;
 
-    protocol::commands::GetRegisteredParamIds::Response response =
-        communication_handler_->sendCommandAndReceiveResponseBlocking<protocol::commands::GetRegisteredParamIds>(
-            device_id_, {});
+    const auto response =
+        communication_handler_->sendCommandAndReceiveResponseBlocking<GetRegisteredParamIds>(device_id_, {});
 
-    if (response.response_code != ResponseCode::ok) {
+    if (!response || response->result_code != protocol::ResultCode::ok) {
         // TODO throw
         return {};
     }
 
-    return response.ids;
+    return response->data.ids;
 }
 
 ParameterMetaData Device::fetchParameterMetaData(ParameterID id) {
-    using serial_communication_framework::ResponseCode;
+    using protocol::commands::GetParamMetadata;
 
-    protocol::commands::GetParamMetadataRequest request;
-    request.parameter_id = id;
+    const auto response = communication_handler_->sendCommandAndReceiveResponseBlocking<GetParamMetadata>(
+        device_id_, {.parameter_id = id});
 
-    protocol::commands::GetParamMetadata::Response response =
-        communication_handler_->sendCommandAndReceiveResponseBlocking<protocol::commands::GetParamMetadata>(device_id_,
-                                                                                                            request);
-
-    if (response.response_code != ResponseCode::ok) {
+    if (!response || response->result_code != protocol::ResultCode::ok) {
         // TODO throw
         return {};
     }
 
-    return response.meta_data;
+    return response->data.meta_data;
 }
 
 Device::Device(uint8_t id, serial_communication_framework::MasterHandler& communication_handler)

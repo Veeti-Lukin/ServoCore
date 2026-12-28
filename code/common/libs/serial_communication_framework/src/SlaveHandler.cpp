@@ -76,17 +76,12 @@ void SlaveHandler::run() {
         // Only a request meant for this device is acted on
         if (!for_this_device) return;
 
-        AdapterFunc adapter_func = command_handlers_[packet.header.operation_code];
+        const AdapterFunc adapter_func = command_handlers_[packet.header.operation_code];
 
-        AdapterFuncResponse adapter_func_response;
-        if (adapter_func == nullptr) {
-            adapter_func_response = {ResponseCode::unknown_operation_code, {}};
-        } else {
-            adapter_func_response = adapter_func(this, packet.payload);
-        }
+        AdapterFuncResponse result     = {ResponseStatus::unknown_operation_code, {}};
+        if (adapter_func != nullptr) result = adapter_func(this, packet);
 
-        ResponsePacket     response(static_cast<uint8_t>(adapter_func_response.response_code),
-                                    adapter_func_response.response_data);
+        const ResponsePacket response(result.status, result.payload);
         std::span<uint8_t> serialized_response = serializeResponse(response, tx_buffer_);
 
         if (responseHasTimedout()) {

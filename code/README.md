@@ -280,6 +280,21 @@ There are two sides: a **master** that sends commands and waits for responses, a
 receives commands, dispatches them to registered handlers, and responds. Both sides validate packets using a two-level
 CRC (header + payload).
 
+Requests and responses are plain structs. The framework turns them into bytes with C++26 static reflection, so there is
+no serialization code to write; `payload_serialization.h` lists the member types it supports.
+
+Each request also carries a hash of the command's request and response structs, calculated at build time. If the slave
+was built with different structs, it answers `protocol_mismatch` instead of misreading the bytes. The hash includes
+member and enumerator names, so renaming one also means both sides have to be updated.
+
+A call on the master returns `std::expected<Response, CommunicationError>`. The framework only reports whether the
+command was run; what it resulted in is up to the application.
+
+```
+Request:  receiver id | op code | hash (2) | payload size | header CRC | payload CRC | payload
+Response: status | payload size | header CRC | payload CRC | payload
+```
+
 ### Protocol
 
 `common/protocol/`
@@ -287,6 +302,10 @@ CRC (header + payload).
 The concrete set of commands the [device](#terminology) supports — ping, parameter read/write, metadata queries, motor
 control, etc.
 Built on top of the serial communication framework.
+
+Every command except ping answers with `Response<Data>`: a `ResultCode` that tells what the command resulted in, and the
+data, which means something only when the result is `ok`. `AppCommand` adds the result code, so a new command only
+describes its request and its data.
 
 ### Parameter System
 

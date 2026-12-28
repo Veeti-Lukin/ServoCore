@@ -3,6 +3,7 @@
 #include "parameter_table/ParameterTableWidget.h"
 
 #include <chrono>
+#include <expected>
 
 #include "parameter_system/ParameterDeclaration.h"
 #include "ui_ParameterTableWidget.h"
@@ -174,7 +175,7 @@ QVariant ParameterTableWidget::getParameterValue(parameter_system::ParameterID  
 void ParameterTableWidget::writeParameterValue(parameter_system::ParameterID id, const QVariant& value) {
     using parameter_system::ParameterDeclaration;
     using parameter_system::ParameterValueType;
-    using ResponseCode = serial_communication_framework::ResponseCode;
+    using protocol::ResultCode;
 
     // Find the row to look up the value type — the signal only carries id + value.
     const RowData* row = nullptr;
@@ -189,7 +190,7 @@ void ParameterTableWidget::writeParameterValue(parameter_system::ParameterID id,
         return;
     }
 
-    ResponseCode result = ResponseCode::ok;
+    std::expected<ResultCode, serial_communication_framework::CommunicationError> result = ResultCode::not_set;
     switch (row->meta_data.value_type) {
         case ParameterValueType::uint8:
             result = device_->writeParameterValue(ParameterDeclaration<ParameterValueType::uint8>{id},
@@ -240,9 +241,13 @@ void ParameterTableWidget::writeParameterValue(parameter_system::ParameterID id,
             return;
     }
 
-    if (result != ResponseCode::ok) {
-        qDebug() << "ParameterTableWidget::writeParameterValue: device returned error code" << static_cast<int>(result)
-                 << "for id" << id;
+    if (!result) {
+        qDebug() << "ParameterTableWidget::writeParameterValue: communication failed with error"
+                 << static_cast<int>(result.error()) << "for id" << id;
+        // TODO: revert the cell to the previous value, or surface an error to the user.
+    } else if (*result != ResultCode::ok) {
+        qDebug() << "ParameterTableWidget::writeParameterValue: device returned error code"
+                 << static_cast<int>(*result) << "for id" << id;
         // TODO: revert the cell to the previous value, or surface an error to the user.
     }
 }

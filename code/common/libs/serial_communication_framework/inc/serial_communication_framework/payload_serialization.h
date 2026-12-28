@@ -28,8 +28,8 @@
  *
  * Any other member type is a build error.
  *
- * @note Use fixed width integers. The size of types such as size_t differs between the firmware and a PC, and
- *       that cannot be detected here.
+ * @note Use fixed width integers. The size of types such as size_t differs between the firmware and a PC, so a command
+ *       that has one is always refused with protocol_mismatch.
  */
 
 namespace serial_communication_framework {

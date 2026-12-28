@@ -1,11 +1,11 @@
 #include "serial_communication_framework/MasterHandler.h"
 
+#include <expected>
 #include <span>
 
 #include "assert/assert.h"
 #include "serial_communication_framework/packets.h"
 #include "serial_communication_framework/serialize_deserialize.h"
-#include "utils/StaticList.h"
 
 namespace serial_communication_framework {
 
@@ -21,13 +21,12 @@ MasterHandler::MasterHandler(drivers::interfaces::BufferedSerialCommunicationInt
 void MasterHandler::init() { /* TODO SET THE SERIAL COMMUNICATION SETTINGS */
 }
 
-/*
-ResponseData MasterHandler::sendRequestAndReceiveResponseBlocking(
-    uint8_t receiver_id, uint8_t operation_code,
-    utils::StaticList<uint8_t, RequestPacket::K_PAYLOAD_MAX_SIZE> payload) {
-    RequestPacket      request(receiver_id, operation_code, payload);
-    std::span<uint8_t> serialized_request = serializeRequest(request, tx_buffer_);
-    communication_interface_.transmitBytes(serialized_request);
+std::expected<std::span<uint8_t>, CommunicationError> MasterHandler::exchangePacketsBlocking(
+    const RequestPacket& request) {
+    // A response that came after its request had already timed out would be taken as the response to this request
+    clearReceivedBytes();
+
+    communication_interface_.transmitBytes(serializeRequest(request, tx_buffer_));
 
     startResponseTimeout();
 
@@ -36,41 +35,50 @@ ResponseData MasterHandler::sendRequestAndReceiveResponseBlocking(
 
     while (rx_index < expected_packet_size) {
         if (responseHasTimedout()) {
-            communication_statistics_.timed_out_packets++;
-            return {ResponseCode::timed_out, {}};
+            communication_statistics_.timed_out_requests++;
+            return std::unexpected(CommunicationError::timed_out);
         }
 
-        if (communication_interface_.getReceivedBytesAvailableAmount() > 0) {
-            rx_buffer_[rx_index] = communication_interface_.readReceivedByte();
-            rx_index++;
-        }
+        if (communication_interface_.getReceivedBytesAvailableAmount() == 0) continue;
+
+        rx_buffer_[rx_index] = communication_interface_.readReceivedByte();
+        rx_index++;
 
         if (rx_index == ResponsePacket::K_HEADER_SIZE) {
-            ResponsePacket::Header header = deSerializeResponseHeader(rx_buffer_);
-            expected_packet_size          = header.payload_size + ResponsePacket::K_HEADER_WITH_PAYLOAD_CRC_SIZE;
+            const ResponsePacket::Header header = deSerializeResponseHeader(rx_buffer_);
+            expected_packet_size                = header.payload_size + ResponsePacket::K_HEADER_WITH_PAYLOAD_CRC_SIZE;
 
             if (!responseHeaderHasValidCrc(header)) {
-                communication_statistics_.corrupted_packets_received++;
-                return ResponseData(ResponseCode::corrupted, {});
+                communication_statistics_.responses.received++;
+                communication_statistics_.responses.corrupted++;
+                return std::unexpected(CommunicationError::corrupted_response);
             }
         }
     }
 
-    ResponsePacket response = deSerializeResponse(rx_buffer_);
-    communication_statistics_.total_packets_received++;
+    const ResponsePacket response = deSerializeResponse(rx_buffer_);
+    communication_statistics_.responses.received++;
 
     if (!responsePayloadHasValidCrc(response)) {
-        communication_statistics_.corrupted_packets_received++;
-        return ResponseData(ResponseCode::corrupted, {});
+        communication_statistics_.responses.corrupted++;
+        return std::unexpected(CommunicationError::corrupted_response);
     }
 
-    communication_statistics_.valid_packets_received++;
+    communication_statistics_.responses.valid++;
 
-    // TODO Resetting tx buffer and rx buffer
-
-    return ResponseData{static_cast<ResponseCode>(response.header.response_code),
-                        utils::StaticList<uint8_t, ResponsePacket::K_PAYLOAD_MAX_SIZE>(response.payload)};
-}*/
+    switch (static_cast<ResponseStatus>(response.header.status)) {
+        case ResponseStatus::ok:
+            return response.payload;
+        case ResponseStatus::unknown_operation_code:
+            return std::unexpected(CommunicationError::unknown_operation_code);
+        case ResponseStatus::protocol_mismatch:
+            return std::unexpected(CommunicationError::protocol_mismatch);
+        case ResponseStatus::malformed_request:
+            return std::unexpected(CommunicationError::malformed_request);
+    }
+    // The slave sent a status that this version does not know
+    return std::unexpected(CommunicationError::malformed_response);
+}
 
 /*
 void MasterHandler::sendRequestAndReceiveResponseASync(uint8_t receiver_id, uint8_t operation_code,
@@ -83,6 +91,12 @@ void MasterHandler::run() {
 }
 
 const MasterCommunicationStatistics& MasterHandler::getStatistics() const { return communication_statistics_; }
+
+void MasterHandler::clearReceivedBytes() {
+    while (communication_interface_.getReceivedBytesAvailableAmount() > 0) {
+        (void)communication_interface_.readReceivedBytes(rx_buffer_);
+    }
+}
 
 void MasterHandler::startResponseTimeout() { response_timout_start_time_point_ = timeout_clock_.uptimeMilliseconds(); }
 

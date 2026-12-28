@@ -15,8 +15,8 @@ add_library(serial_communication_framework STATIC
         src/MasterHandler.cpp
 
 
-        src/command_interface.cpp
         inc/serial_communication_framework/command_interface.h
+        inc/serial_communication_framework/command_hash.h
 )
 
 set_target_properties(serial_communication_framework PROPERTIES LINKER_LANGUAGE CXX)
@@ -34,6 +34,8 @@ endif ()
 if (SERVO_CORE_BUILD_TESTS)
     add_executable(serial_communication_framework_tests
             test/payload_serialization_test.cpp
+            test/command_hash_test.cpp
+            test/command_exchange_test.cpp
     )
 
     target_link_libraries(serial_communication_framework_tests

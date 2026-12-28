@@ -11,6 +11,7 @@
 #include "serial_communication_framework/command_interface.h"
 #include "serial_communication_framework/common.h"
 #include "serial_communication_framework/packets.h"
+#include "serial_communication_framework/payload_serialization.h"
 
 namespace serial_communication_framework {
 
@@ -28,23 +29,19 @@ public:
         ASSERT_WITH_MESSAGE(command_handlers_[T_Command::K_OP_CODE] == nullptr, "Op code already registered");
 
         // Adapter — static lambda (no captures, convertible to function pointer)
-        auto adapter_func = +[](SlaveHandler* self, std::span<std::uint8_t> request_data) -> AdapterFuncResponse {
-            typename T_Command::Request  command_req{};
-            const commands::ParsingError parse_result = command_req.deserialize(request_data);
-            if (parse_result != commands::ParsingError::no_error) {
+        auto adapter_func = +[](SlaveHandler* self, const RequestPacket& packet) -> AdapterFuncResponse {
+            // Checked before the payload is looked at, because its bytes could mean something else than they do here
+            if (packet.header.command_hash != T_Command::K_HASH) return {ResponseStatus::protocol_mismatch, {}};
+
+            const auto request = deserializePayload<typename T_Command::Request>(packet.payload);
+            if (!request) {
                 DEBUG_PRINT("[SlaveHandler] deserialize failed: op_code=%h payload_size=% parse_error=%\n",
-                            T_Command::K_OP_CODE, request_data.size_bytes(), static_cast<uint8_t>(parse_result));
-                return {ResponseCode::malformed_request, {}};
+                            T_Command::K_OP_CODE, packet.payload.size_bytes(), static_cast<uint8_t>(request.error()));
+                return {ResponseStatus::malformed_request, {}};
             }
 
-            typename T_Command::Response response = T_HandlerFunc(command_req);
-            ASSERT_WITH_MESSAGE(response.response_code != ResponseCode::unset_default_value,
-                                "Command handler did not set the response code");
-            ASSERT_WITH_MESSAGE(response.response_code < ResponseCode::FIRST_INTERNAL ||
-                                    response.response_code > ResponseCode::LAST_INTERNAL,
-                                "Command handler returned internal error code");
-
-            return {response.response_code, response.serialize(self->command_staging_buffer_)};
+            const typename T_Command::Response response = T_HandlerFunc(*request);
+            return {ResponseStatus::ok, serializePayload(response, self->command_staging_buffer_)};
         };
 
         command_handlers_[T_Command::K_OP_CODE] = adapter_func;
@@ -55,13 +52,13 @@ public:
     [[nodiscard]] const SlaveCommunicationStatistics& getCommunicationStatistics() const;
 
 private:
-    uint8_t tx_buffer_[ResponsePacket::K_PACKET_MAX_SIZE]              = {};
-    uint8_t rx_buffer_[RequestPacket::K_PACKET_MAX_SIZE]               = {};
-    uint8_t command_staging_buffer_[RequestPacket::K_PAYLOAD_MAX_SIZE] = {};
+    uint8_t tx_buffer_[ResponsePacket::K_PACKET_MAX_SIZE]               = {};
+    uint8_t rx_buffer_[RequestPacket::K_PACKET_MAX_SIZE]                = {};
+    uint8_t command_staging_buffer_[ResponsePacket::K_PAYLOAD_MAX_SIZE] = {};
 
     // Progress of the packet that is being received
-    size_t rx_index_                                                   = 0;
-    size_t expected_packet_size_                                       = RequestPacket::K_PACKET_MAX_SIZE;
+    size_t rx_index_                                                    = 0;
+    size_t expected_packet_size_                                        = RequestPacket::K_PACKET_MAX_SIZE;
 
     drivers::interfaces::BufferedSerialCommunicationInterface& communication_interface_;
     SlaveCommunicationStatistics                               communication_statistics_;
@@ -71,11 +68,11 @@ private:
     uint64_t                             response_timout_start_time_point_;
 
     struct AdapterFuncResponse {
-        ResponseCode            response_code;
-        std::span<std::uint8_t> response_data;
+        ResponseStatus     status;
+        std::span<uint8_t> payload;
     };
 
-    using AdapterFunc = AdapterFuncResponse (*)(SlaveHandler*, std::span<uint8_t>);
+    using AdapterFunc = AdapterFuncResponse (*)(SlaveHandler*, const RequestPacket&);
 
     static constexpr size_t K_COMMAND_HANDLER_TABLE_SIZE =
         static_cast<size_t>(std::numeric_limits<decltype(RequestPacket::Header::operation_code)>::max()) + 1;

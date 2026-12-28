@@ -15,12 +15,10 @@ Context::~Context() {}
 void Context::open() { communication_handler.init(); }
 
 std::optional<Device> Context::tryFindDeviceById(uint8_t id) {
-    using serial_communication_framework::ResponseCode;
-
-    protocol::commands::Ping::Response response =
+    const auto response =
         communication_handler.sendCommandAndReceiveResponseBlocking<protocol::commands::Ping>(id, {});
 
-    if (response.response_code != ResponseCode::ok) {  // TODO what if the result is "corrupted"?
+    if (!response) {  // TODO what if the result is "corrupted"?
         // Return empty std::optional
         return {};
     }

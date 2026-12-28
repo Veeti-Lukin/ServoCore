@@ -2,14 +2,16 @@
 
 #include <concepts>
 #include <cstdint>
+#include <expected>
 #include <limits>
 
 #include "parameter_system/ParameterDeclaration.h"
 #include "parameter_system/common.h"
 #include "parameter_system/parameter_type_mappings.h"
 #include "protocol/commands.h"
+#include "protocol/parameter_value.h"
+#include "protocol/result_code.h"
 #include "serial_communication_framework/MasterHandler.h"
-#include "utils/StaticList.h"
 
 namespace servo_core_control_api {
 
@@ -39,46 +41,40 @@ public:
 
     uint8_t getId();
 
-    utils::StaticList<ParameterID, parameter_system::K_MAX_PARAMETER_ID> fetchRegisteredParamIds();
+    decltype(protocol::commands::GetRegisteredParamIdsData::ids) fetchRegisteredParamIds();
 
     ParameterMetaData fetchParameterMetaData(ParameterID id);
 
+    // TODO Tell the caller about a failure, instead of returning zero
     template <parameter_system::ParameterValueType T_ValueType>
     auto readParameterValue(const parameter_system::ParameterDeclaration<T_ValueType>& declaration) {
         using CppType = parameter_system::MapParameterValueTypeToCppType<T_ValueType>::type;
-        using namespace serial_communication_framework;
+        using protocol::commands::ReadParamValue;
 
-        protocol::commands::ReadParamValueRequest request;
-        request.parameter_id        = declaration.id;
-        request.expected_value_type = T_ValueType;
+        const auto response = communication_handler_->sendCommandAndReceiveResponseBlocking<ReadParamValue>(
+            device_id_, {.parameter_id = declaration.id, .expected_value_type = T_ValueType});
 
-        protocol::commands::ReadParamValueResponse response =
-            communication_handler_->sendCommandAndReceiveResponseBlocking<protocol::commands::ReadParamValue>(
-                device_id_, request);
-
-        if (response.response_code != ResponseCode::ok) {
-            return CppType{};
-        }
-        return response.take<CppType>();
+        if (!response || response->result_code != protocol::ResultCode::ok) return CppType{};
+        return protocol::parameterValueFromBytes<CppType>(response->data.value).value_or(CppType{});
     }
 
+    /**
+     * @return What the device answered, or the reason why there is no answer. The value was written only if the device
+     *         answered with ResultCode::ok.
+     */
     template <parameter_system::ParameterValueType T_ValueType>
-    serial_communication_framework::ResponseCode writeParameterValue(
-        const parameter_system::ParameterDeclaration<T_ValueType>&                   declaration,
-        typename parameter_system::MapParameterValueTypeToCppType<T_ValueType>::type value) {
-        using CppType = parameter_system::MapParameterValueTypeToCppType<T_ValueType>::type;
-        using namespace serial_communication_framework;
+    [[nodiscard]] std::expected<protocol::ResultCode, serial_communication_framework::CommunicationError>
+    writeParameterValue(const parameter_system::ParameterDeclaration<T_ValueType>&                   declaration,
+                        typename parameter_system::MapParameterValueTypeToCppType<T_ValueType>::type value) {
+        using protocol::commands::WriteParamValue;
 
-        protocol::commands::WriteParamValueRequest request;
-        request.parameter_id        = declaration.id;
-        request.expected_value_type = T_ValueType;
-        request.put<CppType>(value);
+        const auto response = communication_handler_->sendCommandAndReceiveResponseBlocking<WriteParamValue>(
+            device_id_, {.parameter_id        = declaration.id,
+                         .expected_value_type = T_ValueType,
+                         .value               = protocol::parameterValueToBytes(value)});
 
-        protocol::commands::EmptyResponse response =
-            communication_handler_->sendCommandAndReceiveResponseBlocking<protocol::commands::WriteParamValue>(
-                device_id_, request);
-
-        return response.response_code;
+        if (!response) return std::unexpected(response.error());
+        return response->result_code;
     }
 
     static constexpr size_t K_MAX_DEVICE_ID = std::numeric_limits<uint8_t>::max();
