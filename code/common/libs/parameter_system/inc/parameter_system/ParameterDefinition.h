@@ -1,5 +1,4 @@
-#ifndef COMMON_LIBS_PARAMETERSYSTEM_PARAMETERDEFINITION_H
-#define COMMON_LIBS_PARAMETERSYSTEM_PARAMETERDEFINITION_H
+#pragma once
 
 #include <cstring>
 #include <span>
@@ -116,5 +115,3 @@ protected:
 };
 
 }  // namespace parameter_system
-
-#endif  // COMMON_LIBS_PARAMETERSYSTEM_PARAMETERDEFINITION_H

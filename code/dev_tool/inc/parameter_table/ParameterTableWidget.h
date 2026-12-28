@@ -1,5 +1,4 @@
-#ifndef DEV_TOOL_PARAMETER_TABLE_PARAMETERTABLEWIDGET_H
-#define DEV_TOOL_PARAMETER_TABLE_PARAMETERTABLEWIDGET_H
+#pragma once
 
 #include <QSortFilterProxyModel>
 #include <QTableView>
@@ -68,5 +67,3 @@ private:
 };
 
 }  // namespace parameter_table
-
-#endif  // DEV_TOOL_PARAMETER_TABLE_PARAMETERTABLEWIDGET_H

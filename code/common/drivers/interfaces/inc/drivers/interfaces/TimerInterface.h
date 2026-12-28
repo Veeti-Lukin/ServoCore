@@ -1,5 +1,4 @@
-#ifndef COMMON_DRIVERS_INTERFACES_TIMERINTERFACE_H
-#define COMMON_DRIVERS_INTERFACES_TIMERINTERFACE_H
+#pragma once
 
 #include <cstdint>
 
@@ -98,4 +97,3 @@ public:
 };
 
 }  // namespace drivers::interfaces
-#endif  // COMMON_DRIVERS_INTERFACES_TIMERINTERFACE_H

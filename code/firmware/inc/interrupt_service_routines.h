@@ -1,5 +1,4 @@
-#ifndef FIRMWARE_INTERRUPT_SERVICE_ROUTINES_H
-#define FIRMWARE_INTERRUPT_SERVICE_ROUTINES_H
+#pragma once
 
 /**
  * Informs GCC that the function is an interrupt handler.
@@ -19,5 +18,3 @@ ATTRIBUTE_ISR void serialCommunicationUartCombinedISR();
 
 ATTRIBUTE_ISR void communicationTimeoutTimerISR();
 ATTRIBUTE_ISR void usbISR();
-
-#endif  // FIRMWARE_INTERRUPT_SERVICE_ROUTINES_H

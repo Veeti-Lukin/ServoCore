@@ -1,5 +1,4 @@
-#ifndef USBCONTROLENDPOINT_H
-#define USBCONTROLENDPOINT_H
+#pragma once
 
 #include <cstdint>
 #include <span>
@@ -76,5 +75,3 @@ private:
 };
 
 }  // namespace drivers::usb
-
-#endif  // USBCONTROLENDPOINT_H

@@ -1,5 +1,4 @@
-#ifndef LIBS_DEBUG_PRINT_TYPE_OVERLOADS_H
-#define LIBS_DEBUG_PRINT_TYPE_OVERLOADS_H
+#pragma once
 
 #include <cstdint>
 #include <type_traits>
@@ -61,5 +60,3 @@ void printType(const T& value)
 */
 
 }  // namespace debug_print::internal
-
-#endif  // LIBS_DEBUG_PRINT_TYPE_OVERLOADS_H

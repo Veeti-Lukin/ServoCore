@@ -1,5 +1,5 @@
-#ifndef HARDWARE_STRUCTS_USB_DPRAM_H
-#define HARDWARE_STRUCTS_USB_DPRAM_H
+#pragma once
+
 // HOST TEST STUB. Layout and macros follow pico-sdk hardware/structs/usb_dpram.h exactly.
 #include <cstddef>
 #include <cstdint>
@@ -37,4 +37,3 @@ static_assert(offsetof(usb_device_dpram_t, epx_data) == 0x180, "");
 static_assert(sizeof(usb_device_dpram_t) == USB_DPRAM_SIZE, "");
 
 extern usb_device_dpram_t* const usb_dpram;
-#endif

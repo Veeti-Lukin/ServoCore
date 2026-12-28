@@ -1,5 +1,4 @@
-#ifndef PROTOCOL_DEFINITION_H
-#define PROTOCOL_DEFINITION_H
+#pragma once
 
 #include <bit>
 #include <cstdint>
@@ -86,5 +85,3 @@ struct ResponsePacket {
 };
 
 }  // namespace serial_communication_framework
-
-#endif  // PROTOCOL_DEFINITION_H

@@ -1,5 +1,4 @@
-#ifndef BREAK_POINT_H
-#define BREAK_POINT_H
+#pragma once
 
 namespace drivers::general {
 
@@ -42,5 +41,3 @@ inline void triggerBreakpoint() {
 }
 
 }  // namespace drivers::general
-
-#endif  // BREAK_POINT_H

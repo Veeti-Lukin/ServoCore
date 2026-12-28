@@ -1,5 +1,4 @@
-#ifndef HW_MAPPINGS_H
-#define HW_MAPPINGS_H
+#pragma once
 
 #include <drivers/TimerDriver.h>
 #include <hardware/timer.h>
@@ -32,5 +31,3 @@ constexpr auto K_PERIODIC_LED_TIMER_ALARM_CHANNEL      = drivers::TimerAlarmChan
 constexpr std::optional<uint8_t> K_USB_VBUS_DETECT_PIN = std::nullopt;
 
 }  // namespace hw_mappings
-
-#endif  // HW_MAPPINGS_H

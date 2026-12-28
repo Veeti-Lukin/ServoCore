@@ -1,5 +1,4 @@
-#ifndef COMMON_COLORS_H
-#define COMMON_COLORS_H
+#pragma once
 
 #include "drivers/interfaces/RgbLedInterface.h"
 
@@ -20,5 +19,3 @@ constexpr RGB K_WHITE{255, 255, 255};
 constexpr RGB K_DISABLED{0, 0, 0};
 
 }  // namespace led_controller::common_colors
-
-#endif  // COMMON_COLORS_H

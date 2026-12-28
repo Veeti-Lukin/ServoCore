@@ -1,5 +1,4 @@
-#ifndef COMMON_PROTOCOL_READ_PARM_VALUE_COMMAND_H
-#define COMMON_PROTOCOL_READ_PARM_VALUE_COMMAND_H
+#pragma once
 
 #include <cstring>
 #include <span>
@@ -56,5 +55,3 @@ using ReadParamValue =
                                                           internal::OperationCodes::read_parameter_value)>;
 
 }  // namespace protocol::commands
-
-#endif  // COMMON_PROTOCOL_READ_PARM_VALUE_COMMAND_H

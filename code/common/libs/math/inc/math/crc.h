@@ -1,5 +1,4 @@
-#ifndef COMMON_LIBS_MATH_CRC_H
-#define COMMON_LIBS_MATH_CRC_H
+#pragma once
 
 #include <cstdint>
 #include <span>
@@ -17,5 +16,3 @@ namespace math {
 uint8_t generateCrc8(std::span<uint8_t> data);
 
 }  // namespace math
-
-#endif  // COMMON_LIBS_MATH_CRC_H

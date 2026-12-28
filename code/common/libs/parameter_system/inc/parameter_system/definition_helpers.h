@@ -1,5 +1,4 @@
-#ifndef COMMON_LIBS_PARAMETERSYSTEM_DEFINITION_HELPERS_H
-#define COMMON_LIBS_PARAMETERSYSTEM_DEFINITION_HELPERS_H
+#pragma once
 
 #include "parameter_system/ParameterDefinition.h"
 #include "parameter_system/common.h"
@@ -36,5 +35,3 @@ public:
 };
 
 }  // namespace parameter_system
-
-#endif  // COMMON_LIBS_PARAMETERSYSTEM_DEFINITION_HELPERS_H

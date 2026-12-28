@@ -1,5 +1,4 @@
-#ifndef CONTROL_API_WINDOWS_PROGRAMUPTIMECLOCK_H
-#define CONTROL_API_WINDOWS_PROGRAMUPTIMECLOCK_H
+#pragma once
 
 #include <chrono>
 
@@ -46,5 +45,3 @@ private:
 };
 
 }  // namespace servo_core_control_api::windows::internal
-
-#endif  // CONTROL_API_WINDOWS_PROGRAMUPTIMECLOCK_H

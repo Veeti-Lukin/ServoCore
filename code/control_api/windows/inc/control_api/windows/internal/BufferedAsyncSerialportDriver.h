@@ -1,5 +1,4 @@
-#ifndef CONTROL_API_WINDOWS_BUFFEREDASYNCSERIALPORTDRIVER_H
-#define CONTROL_API_WINDOWS_BUFFEREDASYNCSERIALPORTDRIVER_H
+#pragma once
 
 #include <windows.h>
 
@@ -52,5 +51,3 @@ private:
 };
 
 }  // namespace servo_core_control_api::windows::internal
-
-#endif  // CONTROL_API_WINDOWS_BUFFEREDASYNCSERIALPORTDRIVER_H

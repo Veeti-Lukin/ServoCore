@@ -1,5 +1,5 @@
-#ifndef HARDWARE_REGS_USB_H
-#define HARDWARE_REGS_USB_H
+#pragma once
+
 // HOST TEST STUB. Only the constants that the driver and its tests use. The values are copies from the pico-sdk file
 // hardware/regs/usb.h, so that the tests can be built without the SDK.
 
@@ -32,5 +32,3 @@
 #define USB_INTS_DEV_SUSPEND_BITS          0x00004000u
 #define USB_INTS_DEV_RESUME_FROM_HOST_BITS 0x00008000u
 #define USB_INTS_SETUP_REQ_BITS            0x00010000u
-
-#endif

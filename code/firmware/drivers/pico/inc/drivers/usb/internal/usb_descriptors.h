@@ -1,5 +1,4 @@
-#ifndef USBDESCRIPTORS_H
-#define USBDESCRIPTORS_H
+#pragma once
 
 #include <array>
 #include <cstddef>
@@ -75,5 +74,3 @@ std::span<const uint8_t> writeLanguageDescriptor(std::span<uint8_t> out);
 std::span<const uint8_t> writeStringDescriptor(const char* text, std::span<uint8_t> out);
 
 }  // namespace drivers::usb
-
-#endif  // USBDESCRIPTORS_H

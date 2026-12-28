@@ -1,5 +1,4 @@
-#ifndef LIBS_DEBUG_PRINT_DEBUG_PRINT_H
-#define LIBS_DEBUG_PRINT_DEBUG_PRINT_H
+#pragma once
 
 #include <cstdint>
 
@@ -153,5 +152,3 @@ void printFormat(const char* format_string, T value, Args... args) {
 }
 
 }  // namespace debug_print
-
-#endif  // LIBS_DEBUG_PRINT_DEBUG_PRINT_H

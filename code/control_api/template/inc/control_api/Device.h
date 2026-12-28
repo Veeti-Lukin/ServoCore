@@ -1,5 +1,4 @@
-#ifndef CONTROL_API_DEVICE_H
-#define CONTROL_API_DEVICE_H
+#pragma once
 
 #include <concepts>
 #include <cstdint>
@@ -101,5 +100,3 @@ private:
 };
 
 }  // namespace servo_core_control_api
-
-#endif  // CONTROL_API_DEVICE_H

@@ -1,6 +1,4 @@
-
-#ifndef COMMON_LIBS_SERIAL_COMMUNICATION_FRAMEWORK_REQUESTPAYLOADBASE_H
-#define COMMON_LIBS_SERIAL_COMMUNICATION_FRAMEWORK_REQUESTPAYLOADBASE_H
+#pragma once
 
 #include <concepts>
 #include <cstdint>
@@ -99,5 +97,3 @@ concept CommandType =
 ;
 
 }  // namespace serial_communication_framework::commands
-
-#endif  // COMMON_LIBS_SERIAL_COMMUNICATION_FRAMEWORK_REQUESTPAYLOADBASE_H

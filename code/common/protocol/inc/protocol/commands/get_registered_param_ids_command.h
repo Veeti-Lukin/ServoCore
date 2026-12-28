@@ -1,5 +1,4 @@
-#ifndef COMMON_PROTOCOL_GET_REGISTERED_PARAMETER_IDS_COMMAND_H
-#define COMMON_PROTOCOL_GET_REGISTERED_PARAMETER_IDS_COMMAND_H
+#pragma once
 
 #include <span>
 
@@ -21,5 +20,3 @@ using GetRegisteredParamIds = serial_communication_framework::commands::Command<
     static_cast<uint8_t>(internal::OperationCodes::get_all_registered_parameter_ids)>;
 
 }  // namespace protocol::commands
-
-#endif  // COMMON_PROTOCOL_GET_REGISTERED_PARAMETER_IDS_COMMAND_H

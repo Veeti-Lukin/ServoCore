@@ -1,5 +1,4 @@
-#ifndef USBSERIALPORT_H
-#define USBSERIALPORT_H
+#pragma once
 
 #include <cstddef>
 #include <cstdint>
@@ -132,5 +131,3 @@ private:
 };
 
 }  // namespace drivers::usb
-
-#endif  // USBSERIALPORT_H

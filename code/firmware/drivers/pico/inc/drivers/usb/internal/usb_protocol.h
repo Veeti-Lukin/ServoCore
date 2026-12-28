@@ -1,5 +1,4 @@
-#ifndef USBPROTOCOL_H
-#define USBPROTOCOL_H
+#pragma once
 
 #include <cstdint>
 
@@ -108,5 +107,3 @@ static_assert(sizeof(LineCoding) == 7, "LineCoding must be exactly 7 bytes");
 }  // namespace cdc
 
 }  // namespace drivers::usb
-
-#endif  // USBPROTOCOL_H

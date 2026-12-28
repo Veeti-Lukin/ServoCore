@@ -1,5 +1,4 @@
-#ifndef USBHWCONTROLLER_H
-#define USBHWCONTROLLER_H
+#pragma once
 
 #include <hardware/irq.h>
 
@@ -76,5 +75,3 @@ private:
 };
 
 }  // namespace drivers::usb
-
-#endif  // USBHWCONTROLLER_H

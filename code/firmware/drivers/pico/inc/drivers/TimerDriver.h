@@ -1,5 +1,4 @@
-#ifndef FIRMWARE_DRIVERS_PICO_TIMERDRIVER_H
-#define FIRMWARE_DRIVERS_PICO_TIMERDRIVER_H
+#pragma once
 
 #include <hardware/timer.h>  // PICO SDK
 
@@ -141,5 +140,3 @@ private:
 };
 
 }  // namespace drivers
-
-#endif  // FIRMWARE_DRIVERS_PICO_TIMERDRIVER_H

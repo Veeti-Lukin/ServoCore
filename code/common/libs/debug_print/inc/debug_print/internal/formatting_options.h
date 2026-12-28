@@ -1,5 +1,4 @@
-#ifndef FORMATTING_OPTIONS_H
-#define FORMATTING_OPTIONS_H
+#pragma once
 
 #include <cstdint>
 
@@ -25,5 +24,3 @@ void setFormattingOptions(FormattingOptions options);
 FormattingOptions getFormattingOptions();
 
 }  // namespace debug_print::internal
-
-#endif  // FORMATTING_OPTIONS_H

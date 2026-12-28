@@ -1,5 +1,4 @@
-#ifndef serial_communication_framework_OP_CODE_HANDLERS_H
-#define serial_communication_framework_OP_CODE_HANDLERS_H
+#pragma once
 
 #include "protocol/commands.h"
 #include "serial_communication_framework/SlaveHandler.h"
@@ -15,5 +14,3 @@ protocol::commands::GetRegisteredParamIdsResponse getParamIds(const protocol::co
 protocol::commands::EmptyResponse                 ping(const protocol::commands::EmptyRequest& request);
 
 }  // namespace protocol_handlers
-
-#endif  // serial_communication_framework_OP_CODE_HANDLERS_H

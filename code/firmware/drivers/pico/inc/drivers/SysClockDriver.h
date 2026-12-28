@@ -1,5 +1,4 @@
-#ifndef FIRMWARE_DRIVERS_PICO_SYSCLOCKDRIVER_H
-#define FIRMWARE_DRIVERS_PICO_SYSCLOCKDRIVER_H
+#pragma once
 
 #include "drivers/interfaces/ClockInterface.h"
 
@@ -41,5 +40,3 @@ public:
 };
 
 }  // namespace drivers
-
-#endif  // FIRMWARE_DRIVERS_PICO_SYSCLOCKDRIVER_H

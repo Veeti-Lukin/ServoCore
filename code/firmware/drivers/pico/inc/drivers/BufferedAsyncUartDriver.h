@@ -1,5 +1,4 @@
-#ifndef BUFFEREDASYNCUARTDRIVER_H
-#define BUFFEREDASYNCUARTDRIVER_H
+#pragma once
 
 #include <hardware/irq.h>
 #include <hardware/uart.h>
@@ -347,5 +346,3 @@ unsigned int BufferedAsyncUartDriver<tx_buffer_size, rx_buffer_size>::getNvicCom
 }
 
 }  // namespace drivers
-
-#endif  // BUFFEREDASYNCUARTDRIVER_H
