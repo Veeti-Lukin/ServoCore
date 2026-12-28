@@ -44,6 +44,9 @@ BufferedAsyncSerialPortDriver::BufferedAsyncSerialPortDriver(const char* serial_
     serial_params.ByteSize = 8;
     serial_params.StopBits = ONESTOPBIT;
     serial_params.Parity   = NOPARITY;
+    // Tells the device that a program has the port open. Without it the USB port of the device sends nothing, and
+    // whether it is on by default depends on what the previous program that used the port left behind
+    serial_params.fDtrControl = DTR_CONTROL_ENABLE;
     if (!SetCommState(serial_port_handle_, &serial_params)) {
         // error setting serial port state
         throw std::runtime_error(std::format("could not set serial parameters: {}", getLastErrorStr()));
@@ -127,9 +130,10 @@ uint8_t BufferedAsyncSerialPortDriver::readReceivedByte() {
 }
 
 size_t BufferedAsyncSerialPortDriver::readReceivedBytes(std::span<uint8_t> buffer) {
-    DWORD bytes_read    = 0;
-    DWORD bytes_to_read = (buffer.size_bytes() < getReceivedBytesAvailableAmount()) ? buffer.size_bytes()
-                                                                                    : getReceivedBytesAvailableAmount();
+    DWORD bytes_read = 0;
+    // Asked only once, since more bytes can arrive at any time and the result must never exceed the size of the buffer
+    const size_t available_bytes = getReceivedBytesAvailableAmount();
+    DWORD        bytes_to_read   = (buffer.size_bytes() < available_bytes) ? buffer.size_bytes() : available_bytes;
     if (!ReadFile(serial_port_handle_, buffer.data(), bytes_to_read, &bytes_read, nullptr)) {
         throw std::runtime_error(std::format("could not read from serial port: {}", getLastErrorStr()));
     }
